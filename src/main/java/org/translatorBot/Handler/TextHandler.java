@@ -8,10 +8,9 @@ import org.translatorBot.History.TranslationRecord;
 import org.translatorBot.Language;
 import org.translatorBot.Model.MessageType;
 import org.translatorBot.Model.UserMessage;
-import org.translatorBot.Platforms.MessageSender;
-import org.translatorBot.Session.Session;
 import org.translatorBot.Service.Translation.TranslationException;
 import org.translatorBot.Service.Translation.TranslationService;
+import org.translatorBot.Session.Session;
 import org.translatorBot.Ui;
 
 import java.time.Instant;
@@ -25,24 +24,22 @@ public class TextHandler {
     /** Логгер обработчика. */
     private final Logger log = LoggerFactory.getLogger(getClass());
 
-    private final MessageSender sender;
     private final TranslationService translator;
     private final Ui ui;
     private final HistoryService history;
     private final Platform platform;
-    private final VoiceReplySender voiceReply;
+    private final VoiceReplyPreparer voiceReply;
 
     /**
-     * @param sender     отправитель сообщений
      * @param translator сервис перевода
      * @param ui         тексты интерфейса
      * @param history    история переводов
      * @param platform   платформа пользователя
      * @param voiceReply озвучивание перевода
      */
-    public TextHandler(MessageSender sender, TranslationService translator, Ui ui,
-                       HistoryService history, Platform platform, VoiceReplySender voiceReply) {
-        this.sender = sender;
+    public TextHandler(TranslationService translator, Ui ui,
+                       HistoryService history, Platform platform,
+                       VoiceReplyPreparer voiceReply) {
         this.translator = translator;
         this.ui = ui;
         this.history = history;
@@ -51,34 +48,32 @@ public class TextHandler {
     }
 
     /**
-     * Обрабатывает текст: проверяет, переводит и отправляет ответ.
+     * Обрабатывает текст: проверяет, переводит и возвращает ответ.
      *
      * @param message входящее сообщение
      * @param session сессия с выбранными языками
+     * @return ответ с переводом
      */
-    public void handle(UserMessage message, Session session) {
+    public Reply handle(UserMessage message, Session session) {
         long chatId = message.chatId();
         String text = message.text().trim();
 
         if (text.isBlank()) {
-            sender.send(chatId, ui.emptyText);
-            return;
+            return new Reply(chatId, ui.emptyText);
         }
         if (text.length() > TranslationService.MAX_TEXT_LENGTH) {
-            sender.send(chatId, ui.tooLong);
-            return;
+            return new Reply(chatId, ui.tooLong);
         }
         try {
             Optional<Language> detected = translator.detect(text);
             if (detected.isPresent() && detected.get() != session.getSource()) {
-                sender.send(chatId, mismatch(detected.get(), session.getSource()));
-                return;
+                return new Reply(chatId, mismatch(detected.get(), session.getSource()));
             }
             String result = translator.translate(text, session.getSource(), session.getTarget());
             session.setState(Session.State.IDLE);
 
             List<byte[]> voice = voiceReply.prepare(message.accountId(), result, session.getTarget());
-            boolean saved = history.save(platform, message.accountId(), record(message, session, text, result));
+            boolean saved = history.save(platform, message.accountId(), record(session, text, result));
             String reply = ui.translation(result);
             if (!saved) {
                 reply += "\n" + ui.historySaveFailed;
@@ -86,11 +81,10 @@ public class TextHandler {
             if (voice != null && voice.isEmpty()) {
                 reply += "\n" + ui.ttsFailed;
             }
-            sender.send(chatId, reply, ui.afterTranslation());
-            voiceReply.send(chatId, voice);
+            return new Reply(chatId, reply, ui.afterTranslation()).withVoices(voice);
         } catch (TranslationException e) {
             log.error("Translation failed for chat {}", chatId, e);
-            sender.send(chatId, ui.translateErr);
+            return new Reply(chatId, ui.translateErr);
         }
     }
 
@@ -110,14 +104,12 @@ public class TextHandler {
     /**
      * Создаёт запись истории.
      *
-     * @param message    сообщение
      * @param session    сессия
      * @param sourceText исходный текст
      * @param translated перевод
      * @return запись
      */
-    private TranslationRecord record(UserMessage message, Session session,
-                                     String sourceText, String translated) {
+    private TranslationRecord record(Session session, String sourceText, String translated) {
         return new TranslationRecord(MessageType.TEXT, session.getSource(), session.getTarget(),
                 sourceText, translated, null, Instant.now());
     }

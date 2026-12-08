@@ -4,7 +4,6 @@ import org.translatorBot.History.Platform;
 import org.translatorBot.Language;
 import org.translatorBot.LanguageCatalog;
 import org.translatorBot.Model.UserCallback;
-import org.translatorBot.Platforms.MessageSender;
 import org.translatorBot.Session.Session;
 import org.translatorBot.Session.SessionStore;
 import org.translatorBot.Ui;
@@ -16,9 +15,10 @@ import java.util.Optional;
 
 /**
  * Обработчик нажатий inline-кнопок.
+ * <p>
+ * Не отправляет сообщения и не подтверждает callback: это делает {@link Router}.
  */
 public class CallbackHandler {
-    private final MessageSender sender;
     private final SessionStore sessions;
     private final DialogFlow flow;
     private final HistoryHandler history;
@@ -27,10 +27,10 @@ public class CallbackHandler {
     private final StatsHandler stats;
     private final UserService users;
     private final Platform platform;
+    private final Ui ui;
     private final LanguageCatalog languages = new LanguageCatalog();
 
     /**
-     * @param sender   отправитель сообщений
      * @param sessions хранилище сессий
      * @param flow     шаги диалога
      * @param history  история
@@ -39,12 +39,11 @@ public class CallbackHandler {
      * @param stats    статистика
      * @param users    профили пользователей
      * @param platform платформа
+     * @param ui       тексты интерфейса
      */
-    public CallbackHandler(MessageSender sender, SessionStore sessions, DialogFlow flow,
-                           HistoryHandler history, ProfileHandler profile,
-                           SettingsHandler settings, StatsHandler stats,
-                           UserService users, Platform platform) {
-        this.sender = sender;
+    public CallbackHandler(SessionStore sessions, DialogFlow flow, HistoryHandler history,
+                           ProfileHandler profile, SettingsHandler settings, StatsHandler stats,
+                           UserService users, Platform platform, Ui ui) {
         this.sessions = sessions;
         this.flow = flow;
         this.history = history;
@@ -53,22 +52,22 @@ public class CallbackHandler {
         this.stats = stats;
         this.users = users;
         this.platform = platform;
+        this.ui = ui;
     }
 
     /**
-     * Подтверждает callback и выполняет действие кнопки.
+     * Выполняет действие кнопки.
      *
      * @param q универсальный callback
+     * @return ответ на действие
      */
-    public void handle(UserCallback q) {
-        sender.ackCallback(q.callbackId());
-
+    public Reply handle(UserCallback q) {
         long chatId = q.chatId();
         long accountId = q.accountId();
         Session session = sessions.get(accountId);
         String data = q.data();
 
-        switch (data) {
+        return switch (data) {
             case "TRANSLATE" -> flow.startTranslation(chatId, session, defaultTarget(accountId));
             case "CHANGE_LANG" -> flow.startSourceChoice(chatId, session);
             case "HELP" -> flow.showHelp(chatId);
@@ -79,13 +78,29 @@ public class CallbackHandler {
             case "PROFILE" -> profile.show(chatId, accountId);
             case "SETTINGS" -> settings.show(chatId, accountId);
             case "STATS" -> stats.show(chatId);
-            default -> {
-                if (!handleSettings(chatId, accountId, data)
-                        && !handleHistoryPage(chatId, accountId, data)) {
-                    handleLanguage(chatId, session, data);
-                }
-            }
+            default -> handleOther(chatId, accountId, session, data);
+        };
+    }
+
+    /**
+     * Обрабатывает настройки, страницы истории и выбор языка.
+     *
+     * @param chatId    идентификатор чата
+     * @param accountId идентификатор аккаунта
+     * @param session   сессия пользователя
+     * @param data      данные кнопки
+     * @return ответ или {@code null}, если данные неизвестны
+     */
+    private Reply handleOther(long chatId, long accountId, Session session, String data) {
+        Reply reply = handleSettings(chatId, accountId, data);
+        if (reply != null) {
+            return reply;
         }
+        reply = handleHistoryPage(chatId, accountId, data);
+        if (reply != null) {
+            return reply;
+        }
+        return handleLanguage(chatId, session, data);
     }
 
     /**
@@ -94,32 +109,27 @@ public class CallbackHandler {
      * @param chatId    идентификатор чата
      * @param accountId идентификатор аккаунта
      * @param data      данные кнопки
-     * @return {@code true}, если данные относятся к настройкам
+     * @return ответ или {@code null}, если данные не относятся к настройкам
      */
-    private boolean handleSettings(long chatId, long accountId, String data) {
-        if (Ui.SET_MODE_TEXT.equals(data)) {
-            settings.selectMode(chatId, accountId, ResponseMode.TEXT);
-            return true;
+    private Reply handleSettings(long chatId, long accountId, String data) {
+        if (ui.setModeText.equals(data)) {
+            return settings.selectMode(chatId, accountId, ResponseMode.TEXT);
         }
-        if (Ui.SET_MODE_VOICE.equals(data)) {
-            settings.selectMode(chatId, accountId, ResponseMode.TEXT_AND_VOICE);
-            return true;
+        if (ui.setModeVoice.equals(data)) {
+            return settings.selectMode(chatId, accountId, ResponseMode.TEXT_AND_VOICE);
         }
-        if (!data.startsWith(Ui.SET_TARGET_PREFIX)) {
-            return false;
+        if (!data.startsWith(ui.setTargetPrefix)) {
+            return null;
         }
-        String value = data.substring(Ui.SET_TARGET_PREFIX.length());
+        String value = data.substring(ui.setTargetPrefix.length());
         if ("NONE".equals(value)) {
-            settings.selectTarget(chatId, accountId, null);
-            return true;
+            return settings.selectTarget(chatId, accountId, null);
         }
         Optional<Language> language = languages.findByName(value);
-        if (language.isPresent()) {
-            settings.selectTarget(chatId, accountId, language.get());
-        } else {
-            flow.showUnknown(chatId);
+        if (language.isEmpty()) {
+            return flow.showUnknown(chatId);
         }
-        return true;
+        return settings.selectTarget(chatId, accountId, language.get());
     }
 
     /**
@@ -129,14 +139,14 @@ public class CallbackHandler {
      * @param chatId    идентификатор чата
      * @param accountId идентификатор аккаунта
      * @param data      данные кнопки
-     * @return {@code true}, если данные относятся к истории
+     * @return ответ или {@code null}, если данные не относятся к истории
      */
-    private boolean handleHistoryPage(long chatId, long accountId, String data) {
-        if (!data.startsWith(Ui.HISTORY_PAGE_PREFIX)) {
-            return false;
+    private Reply handleHistoryPage(long chatId, long accountId, String data) {
+        if (!data.startsWith(ui.historyPagePrefix)) {
+            return null;
         }
         try {
-            String value = data.substring(Ui.HISTORY_PAGE_PREFIX.length());
+            String value = data.substring(ui.historyPagePrefix.length());
             int separator = value.indexOf('_');
             String pagePart = separator >= 0 ? value.substring(0, separator) : value;
             long anchorId = separator >= 0
@@ -144,14 +154,12 @@ public class CallbackHandler {
                     : Long.MAX_VALUE;
             int page = Integer.parseInt(pagePart);
             if (page < 0 || anchorId < 0) {
-                flow.showUnknown(chatId);
-                return true;
+                return flow.showUnknown(chatId);
             }
-            history.showPage(chatId, accountId, page, anchorId);
+            return history.showPage(chatId, accountId, page, anchorId);
         } catch (NumberFormatException e) {
-            flow.showUnknown(chatId);
+            return flow.showUnknown(chatId);
         }
-        return true;
     }
 
     /**
@@ -160,18 +168,19 @@ public class CallbackHandler {
      * @param chatId  идентификатор чата
      * @param session сессия пользователя
      * @param data    данные кнопки
+     * @return ответ на выбор языка
      */
-    private void handleLanguage(long chatId, Session session, String data) {
+    private Reply handleLanguage(long chatId, Session session, String data) {
         Optional<Language> language = data.length() > 4
                 ? languages.findByName(data.substring(4))
                 : Optional.empty();
         if (language.isPresent() && data.startsWith("SRC_")) {
-            flow.pickSource(chatId, session, language.get());
-        } else if (language.isPresent() && data.startsWith("TGT_")) {
-            flow.pickTarget(chatId, session, language.get());
-        } else {
-            flow.showUnknown(chatId);
+            return flow.pickSource(chatId, session, language.get());
         }
+        if (language.isPresent() && data.startsWith("TGT_")) {
+            return flow.pickTarget(chatId, session, language.get());
+        }
+        return flow.showUnknown(chatId);
     }
 
     /**

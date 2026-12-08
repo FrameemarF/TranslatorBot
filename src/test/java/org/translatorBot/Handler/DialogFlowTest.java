@@ -4,8 +4,6 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.translatorBot.Language;
-import org.translatorBot.Model.AppKeyboard;
-import org.translatorBot.Platforms.MessageSender;
 import org.translatorBot.Session.Session;
 import org.translatorBot.Ui;
 
@@ -16,59 +14,63 @@ class DialogFlowTest {
 
     private final long chatId = 100L;
 
-    private FakeSender sender;
     private Ui ui;
     private Session session;
     private DialogFlow flow;
 
     @BeforeEach
     void setUp() {
-        sender = new FakeSender();
         ui = new Ui();
         session = new Session();
-        flow = new DialogFlow(sender, ui);
+        flow = new DialogFlow(ui);
     }
 
     @Test
-    void showMenuResetsSessionAndSendsStartText() {
+    void showMenuResetsSessionAndReturnsStartText() {
         session.setState(Session.State.WAITING_TEXT);
-        flow.showMenu(chatId, session);
+        Reply reply = flow.showMenu(chatId, session);
         Assertions.assertEquals(Session.State.IDLE, session.getState());
-        Assertions.assertEquals(1, sender.sendCalls);
-        Assertions.assertNotNull(sender.lastKeyboard);
+        Assertions.assertEquals(ui.start, reply.text());
+        Assertions.assertNotNull(reply.keyboard());
     }
 
     @Test
-    void showHelpSendsHelpText() {
-        flow.showHelp(chatId);
-        Assertions.assertEquals(ui.help, sender.lastText);
-        Assertions.assertNull(sender.lastKeyboard);
+    void showHelpReturnsHelpText() {
+        Reply reply = flow.showHelp(chatId);
+        Assertions.assertEquals(ui.help, reply.text());
+        Assertions.assertNull(reply.keyboard());
     }
 
     @Test
-    void showUnknownSendsUnknownText() {
-        flow.showUnknown(chatId);
-        Assertions.assertEquals(ui.unknownCmd, sender.lastText);
+    void showUnknownReturnsUnknownText() {
+        Reply reply = flow.showUnknown(chatId);
+        Assertions.assertEquals(ui.unknownCmd, reply.text());
     }
 
     @Test
-    void showUseStartSendsTextAndMenu() {
-        flow.showUseStart(chatId);
-        Assertions.assertEquals(ui.useStart, sender.lastText);
-        Assertions.assertNotNull(sender.lastKeyboard);
+    void showUnknownAndHelpCombinesTexts() {
+        Reply reply = flow.showUnknownAndHelp(chatId);
+        Assertions.assertEquals(ui.unknownCmd + "\n\n" + ui.help, reply.text());
     }
 
     @Test
-    void showUnsupportedMaterialSendsText() {
-        flow.showUnsupportedMaterial(chatId);
-        Assertions.assertEquals(ui.unsupportedMaterial, sender.lastText);
+    void showUseStartReturnsTextAndMenu() {
+        Reply reply = flow.showUseStart(chatId);
+        Assertions.assertEquals(ui.useStart, reply.text());
+        Assertions.assertNotNull(reply.keyboard());
     }
 
     @Test
-    void startSourceChoiceResetsSessionAndSendsSourceKeyboard() {
-        flow.startSourceChoice(chatId, session);
+    void showUnsupportedMaterialReturnsText() {
+        Reply reply = flow.showUnsupportedMaterial(chatId);
+        Assertions.assertEquals(ui.unsupportedMaterial, reply.text());
+    }
+
+    @Test
+    void startSourceChoiceResetsSessionAndReturnsSourceKeyboard() {
+        Reply reply = flow.startSourceChoice(chatId, session);
         Assertions.assertEquals(Session.State.CHOOSING_SOURCE, session.getState());
-        Assertions.assertNotNull(sender.lastKeyboard);
+        Assertions.assertNotNull(reply.keyboard());
     }
 
     @Test
@@ -80,7 +82,7 @@ class DialogFlowTest {
     }
 
     @Test
-    void pickSourceSavesSourceAndSendsTargetKeyboard() {
+    void pickSourceSavesSourceAndReturnsTargetKeyboard() {
         flow.pickSource(chatId, session, Language.DE);
         Assertions.assertEquals(Language.DE, session.getSource());
         Assertions.assertEquals(Session.State.CHOOSING_TARGET, session.getState());
@@ -95,19 +97,19 @@ class DialogFlowTest {
     }
 
     @Test
-    void pickTargetWithSameLanguageRejectsAndSendsWarning() {
+    void pickTargetWithSameLanguageRejectsAndReturnsWarning() {
         session.setSource(Language.DE);
         session.setState(Session.State.CHOOSING_TARGET);
-        flow.pickTarget(chatId, session, Language.DE);
+        Reply reply = flow.pickTarget(chatId, session, Language.DE);
         Assertions.assertNull(session.getTarget());
-        Assertions.assertEquals(ui.sameLanguages, sender.lastText);
+        Assertions.assertEquals(ui.sameLanguages, reply.text());
     }
 
     @Test
-    void askForTextChangesStateAndSendsText() {
-        flow.askForText(chatId, session);
+    void askForTextChangesStateAndReturnsText() {
+        Reply reply = flow.askForText(chatId, session);
         Assertions.assertEquals(Session.State.WAITING_TEXT, session.getState());
-        Assertions.assertEquals(ui.askText, sender.lastText);
+        Assertions.assertEquals(ui.askText, reply.text());
     }
 
     @Test
@@ -127,33 +129,8 @@ class DialogFlowTest {
     @Test
     void goBackFromIdleResetsAndGoesToMenu() {
         session.setState(Session.State.IDLE);
-        flow.goBack(chatId, session);
+        Reply reply = flow.goBack(chatId, session);
         Assertions.assertEquals(Session.State.IDLE, session.getState());
-        Assertions.assertEquals(ui.backToMenu, sender.lastText);
-    }
-
-    private static class FakeSender implements MessageSender {
-        int sendCalls;
-        String lastText;
-        AppKeyboard lastKeyboard;
-
-        @Override
-        public void send(long chatId, String text) {
-            sendCalls++;
-            lastText = text;
-            lastKeyboard = null;
-        }
-
-        @Override
-        public void send(long chatId, String text, AppKeyboard keyboard) {
-            sendCalls++;
-            lastText = text;
-            lastKeyboard = keyboard;
-        }
-
-        @Override public void ackCallback(String callbackId) {}
-        @Override public java.nio.file.Path download(String fileId) { return null; }
-        @Override public void sendDocument(long chatId, String fileName, java.nio.file.Path content, String caption, AppKeyboard keyboard) {}
-        @Override public void sendVoice(long chatId, byte[] audio, String fileName) {}
+        Assertions.assertEquals(ui.backToMenu, reply.text());
     }
 }

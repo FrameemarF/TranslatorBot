@@ -118,22 +118,15 @@ public class SenderDiscord implements MessageSender {
 
     /** {@inheritDoc} */
     @Override
-    public void sendDocument(long chatId, String fileName, Path content,
+    public void sendDocument(long chatId, String fileName, byte[] content,
                              String caption, AppKeyboard keyboard) {
         MessageChannel channel = channel(chatId);
         if (channel == null) {
             return;
         }
-        byte[] data;
-        try {
-            data = Files.readAllBytes(content);
-        } catch (IOException e) {
-            log.error("Failed to read document for Discord channel {}", chatId, e);
-            return;
-        }
         MessageCreateAction action = channel
                 .sendMessage(caption == null ? "" : caption)
-                .addFiles(FileUpload.fromData(data, fileName));
+                .addFiles(FileUpload.fromData(content, fileName));
         if (keyboard != null) {
             action.addComponents(toComponents(keyboard));
         }

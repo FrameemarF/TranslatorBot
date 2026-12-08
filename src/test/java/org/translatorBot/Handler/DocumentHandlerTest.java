@@ -58,8 +58,8 @@ class DocumentHandlerTest {
         users.profile = new UserProfile("Илья", Instant.now(), Language.EN,
                 ResponseMode.TEXT, ZoneOffset.UTC);
         SpeechSynthesisService tts = (text, language) -> List.of();
-        VoiceReplySender voiceReply = new VoiceReplySender(
-                sender, tts, users, Platform.TELEGRAM);
+        VoiceReplyPreparer voiceReply = new VoiceReplyPreparer(
+                tts, users, Platform.TELEGRAM);
         handler = new DocumentHandler(sender, translator, ui, history,
                 Platform.TELEGRAM, voiceReply);
         session = new Session();
@@ -75,32 +75,32 @@ class DocumentHandlerTest {
     @Test
     void shouldRejectNonTxtFile() {
         UserMessage msg = createDocumentMessage("image.png", 100L);
-        handler.handle(msg, session);
-        Assertions.assertEquals(ui.fileNotTxt, sender.lastText);
+        Reply reply = handler.handle(msg, session);
+        Assertions.assertEquals(ui.fileNotTxt, reply.text());
         Assertions.assertEquals(0, sender.downloadCalls);
     }
 
     @Test
     void shouldRejectFileWithoutName() {
         UserMessage msg = createDocumentMessage(null, 100L);
-        handler.handle(msg, session);
-        Assertions.assertEquals(ui.fileNotTxt, sender.lastText);
+        Reply reply = handler.handle(msg, session);
+        Assertions.assertEquals(ui.fileNotTxt, reply.text());
     }
 
     @Test
     void shouldRejectTooBigFile() {
         long bigSize = DocumentHandler.MAX_FILE_BYTES + 1;
         UserMessage msg = createDocumentMessage("test.txt", bigSize);
-        handler.handle(msg, session);
-        Assertions.assertEquals(ui.fileTooBig, sender.lastText);
+        Reply reply = handler.handle(msg, session);
+        Assertions.assertEquals(ui.fileTooBig, reply.text());
         Assertions.assertEquals(0, sender.downloadCalls);
     }
 
     @Test
     void shouldRejectZeroSizeFile() {
         UserMessage msg = createDocumentMessage("test.txt", 0L);
-        handler.handle(msg, session);
-        Assertions.assertEquals(ui.fileEmpty, sender.lastText);
+        Reply reply = handler.handle(msg, session);
+        Assertions.assertEquals(ui.fileEmpty, reply.text());
         Assertions.assertEquals(0, sender.downloadCalls);
     }
 
@@ -108,35 +108,36 @@ class DocumentHandlerTest {
     void shouldHandleDownloadError() {
         sender.shouldThrowOnDownload = true;
         UserMessage msg = createDocumentMessage("test.txt", 100L);
-        handler.handle(msg, session);
-        Assertions.assertEquals(ui.fileReadErr, sender.lastText);
+        Reply reply = handler.handle(msg, session);
+        Assertions.assertEquals(ui.fileReadErr, reply.text());
     }
 
     @Test
     void shouldRejectFileWithBlankContent() {
         sender.downloadedBytes = "  \uFEFF \n ".getBytes(StandardCharsets.UTF_8);
         UserMessage msg = createDocumentMessage("test.txt", 100L);
-        handler.handle(msg, session);
-        Assertions.assertEquals(ui.fileEmpty, sender.lastText);
+        Reply reply = handler.handle(msg, session);
+        Assertions.assertEquals(ui.fileEmpty, reply.text());
         Assertions.assertEquals(0, translator.translateCalls);
     }
 
     @Test
-    void shouldTranslateFileAndSendDocument() {
+    void shouldTranslateFileAndBuildDocumentReply() {
         String fileContent = "Привет мир";
         sender.downloadedBytes = fileContent.getBytes(StandardCharsets.UTF_8);
         translator.result = "Hello world";
         UserMessage msg = createDocumentMessage("test.txt", 100L);
 
-        handler.handle(msg, session);
+        Reply reply = handler.handle(msg, session);
 
         Assertions.assertEquals(1, sender.downloadCalls);
         Assertions.assertEquals("doc-123", sender.lastDownloadFileId);
         Assertions.assertEquals(1, translator.translateCalls);
         Assertions.assertEquals(fileContent, translator.lastText);
-        Assertions.assertEquals(1, sender.sendDocumentCalls);
-        Assertions.assertEquals("test_translated.txt", sender.lastDocumentFileName);
-        Assertions.assertEquals("Hello world", sender.lastDocumentContent);
+        Assertions.assertTrue(reply.hasDocument());
+        Assertions.assertEquals("test_translated.txt", reply.documentName());
+        Assertions.assertEquals("Hello world",
+                new String(reply.documentContent(), StandardCharsets.UTF_8));
         Assertions.assertEquals(Session.State.WAITING_TEXT, session.getState());
         Assertions.assertEquals(1, history.saveCalls);
         TranslationRecord saved = history.lastSaved;
@@ -154,10 +155,10 @@ class DocumentHandlerTest {
         history.fail = true;
         UserMessage msg = createDocumentMessage("test.txt", 100L);
 
-        handler.handle(msg, session);
+        Reply reply = handler.handle(msg, session);
 
-        Assertions.assertEquals(1, sender.sendDocumentCalls);
-        Assertions.assertTrue(sender.lastDocumentCaption.contains(ui.historySaveFailed));
+        Assertions.assertTrue(reply.hasDocument());
+        Assertions.assertTrue(reply.text().contains(ui.historySaveFailed));
     }
 
     @Test
@@ -166,41 +167,30 @@ class DocumentHandlerTest {
         translator.shouldThrow = true;
         UserMessage msg = createDocumentMessage("test.txt", 100L);
 
-        handler.handle(msg, session);
+        Reply reply = handler.handle(msg, session);
 
-        Assertions.assertEquals(ui.translateErr, sender.lastText);
-        Assertions.assertEquals(0, sender.sendDocumentCalls);
+        Assertions.assertEquals(ui.translateErr, reply.text());
+        Assertions.assertFalse(reply.hasDocument());
         Assertions.assertEquals(Session.State.WAITING_TEXT, session.getState());
     }
 
+    /** Заглушка отправителя: умеет только скачивать файлы. */
     private static class FakeSender implements MessageSender {
         private final Path tempDir;
-        int sendCalls;
-        String lastText;
         int downloadCalls;
         String lastDownloadFileId;
         byte[] downloadedBytes = new byte[0];
         boolean shouldThrowOnDownload = false;
-        int sendDocumentCalls;
-        String lastDocumentFileName;
-        String lastDocumentContent;
-        String lastDocumentCaption;
 
         FakeSender(Path tempDir) {
             this.tempDir = tempDir;
         }
 
         @Override
-        public void send(long chatId, String text) {
-            sendCalls++;
-            lastText = text;
-        }
+        public void send(long chatId, String text) {}
 
         @Override
-        public void send(long chatId, String text, AppKeyboard keyboard) {
-            sendCalls++;
-            lastText = text;
-        }
+        public void send(long chatId, String text, AppKeyboard keyboard) {}
 
         @Override
         public Path download(String fileId) {
@@ -219,17 +209,8 @@ class DocumentHandlerTest {
         }
 
         @Override
-        public void sendDocument(long chatId, String fileName, Path content,
-                                 String caption, AppKeyboard keyboard) {
-            sendDocumentCalls++;
-            lastDocumentFileName = fileName;
-            lastDocumentCaption = caption;
-            try {
-                lastDocumentContent = Files.readString(content, StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                throw new RuntimeException(e);
-            }
-        }
+        public void sendDocument(long chatId, String fileName, byte[] content,
+                                 String caption, AppKeyboard keyboard) {}
 
         @Override
         public void ackCallback(String callbackId) {}

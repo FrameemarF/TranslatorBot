@@ -61,8 +61,8 @@ class VoiceHandlerTest {
         users.profile = new UserProfile("Илья", Instant.now(), Language.EN,
                 ResponseMode.TEXT, ZoneOffset.UTC);
         SpeechSynthesisService tts = (text, language) -> List.of();
-        VoiceReplySender voiceReply = new VoiceReplySender(
-                sender, tts, users, Platform.TELEGRAM);
+        VoiceReplyPreparer voiceReply = new VoiceReplyPreparer(
+                tts, users, Platform.TELEGRAM);
         handler = new VoiceHandler(sender, speech, translator, ui, history,
                 Platform.TELEGRAM, voiceReply);
         session = new Session();
@@ -78,8 +78,9 @@ class VoiceHandlerTest {
     @Test
     void successfulVoiceIsTranslatedAndAnswered() {
         translator.detectedLanguage = Language.RU;
-        handler.handle(voiceMessage(10), session);
-        Assertions.assertEquals(ui.recognized("Привет, мир") + "\n" + ui.translation("Hello, world"), sender.lastText);
+        Reply reply = handler.handle(voiceMessage(10), session);
+        Assertions.assertEquals(ui.recognized("Привет, мир") + "\n" + ui.translation("Hello, world"),
+                reply.text());
         Assertions.assertEquals(Session.State.WAITING_TEXT, session.getState());
         Assertions.assertEquals(1, history.saveCalls);
         TranslationRecord saved = history.lastSaved;
@@ -94,15 +95,15 @@ class VoiceHandlerTest {
         translator.detectedLanguage = Language.RU;
         history.fail = true;
 
-        handler.handle(voiceMessage(10), session);
+        Reply reply = handler.handle(voiceMessage(10), session);
 
-        Assertions.assertTrue(sender.lastText.contains(ui.historySaveFailed));
+        Assertions.assertTrue(reply.text().contains(ui.historySaveFailed));
     }
 
     @Test
     void tooLongVoiceIsRejectedWithoutProcessing() {
-        handler.handle(voiceMessage(31), session);
-        Assertions.assertEquals(ui.voiceTooLong, sender.lastText);
+        Reply reply = handler.handle(voiceMessage(31), session);
+        Assertions.assertEquals(ui.voiceTooLong, reply.text());
         Assertions.assertEquals(0, sender.downloadCount);
         Assertions.assertEquals(Session.State.WAITING_TEXT, session.getState());
     }
@@ -117,8 +118,8 @@ class VoiceHandlerTest {
 
     @Test
     void zeroDurationVoiceIsRejected() {
-        handler.handle(voiceMessage(0), session);
-        Assertions.assertEquals(ui.speechUnrecognized, sender.lastText);
+        Reply reply = handler.handle(voiceMessage(0), session);
+        Assertions.assertEquals(ui.speechUnrecognized, reply.text());
         Assertions.assertEquals(0, sender.downloadCount);
         Assertions.assertEquals(Session.State.WAITING_TEXT, session.getState());
     }
@@ -126,16 +127,16 @@ class VoiceHandlerTest {
     @Test
     void unrecognizedSpeechShowsHint() {
         speech.error = new SpeechUnrecognizedException();
-        handler.handle(voiceMessage(10), session);
-        Assertions.assertEquals(ui.speechUnrecognized, sender.lastText);
+        Reply reply = handler.handle(voiceMessage(10), session);
+        Assertions.assertEquals(ui.speechUnrecognized, reply.text());
         Assertions.assertEquals(Session.State.WAITING_TEXT, session.getState());
     }
 
     @Test
     void unavailableSpeechServiceShowsUnavailableMessage() {
         speech.error = new SpeechUnavailableException("api key missing");
-        handler.handle(voiceMessage(10), session);
-        Assertions.assertEquals(ui.speechUnavailable, sender.lastText);
+        Reply reply = handler.handle(voiceMessage(10), session);
+        Assertions.assertEquals(ui.speechUnavailable, reply.text());
         Assertions.assertEquals(Session.State.WAITING_TEXT, session.getState());
     }
 
@@ -143,17 +144,17 @@ class VoiceHandlerTest {
     void translationFailureShowsTranslateError() {
         translator.fail = true;
         translator.detectedLanguage = Language.RU;
-        handler.handle(voiceMessage(10), session);
-        Assertions.assertEquals(ui.translateErr, sender.lastText);
+        Reply reply = handler.handle(voiceMessage(10), session);
+        Assertions.assertEquals(ui.translateErr, reply.text());
         Assertions.assertEquals(Session.State.WAITING_TEXT, session.getState());
     }
 
     @Test
     void wrongLanguageIsRejected() {
         translator.detectedLanguage = Language.EN;
-        handler.handle(voiceMessage(10), session);
+        Reply reply = handler.handle(voiceMessage(10), session);
 
-        Assertions.assertTrue(sender.lastText.contains("не совпадает"));
+        Assertions.assertTrue(reply.text().contains("не совпадает"));
         Assertions.assertEquals(0, translator.translateCalls);
         Assertions.assertEquals(Session.State.WAITING_TEXT, session.getState());
     }
@@ -167,25 +168,21 @@ class VoiceHandlerTest {
         Assertions.assertEquals(Session.State.WAITING_TEXT, session.getState());
     }
 
+    /** Заглушка отправителя: умеет только скачивать файлы. */
     private static class RecordingSender implements MessageSender {
         private final Path tempDir;
         byte[] content = new byte[]{1, 2, 3};
         int downloadCount = 0;
-        String lastText;
 
         RecordingSender(Path tempDir) {
             this.tempDir = tempDir;
         }
 
         @Override
-        public void send(long chatId, String text) {
-            lastText = text;
-        }
+        public void send(long chatId, String text) {}
 
         @Override
-        public void send(long chatId, String text, AppKeyboard keyboard) {
-            lastText = text;
-        }
+        public void send(long chatId, String text, AppKeyboard keyboard) {}
 
         @Override
         public Path download(String fileId) {
@@ -203,7 +200,7 @@ class VoiceHandlerTest {
         public void ackCallback(String callbackId) {}
 
         @Override
-        public void sendDocument(long chatId, String fileName, Path content,
+        public void sendDocument(long chatId, String fileName, byte[] content,
                                  String caption, AppKeyboard keyboard) {}
 
         @Override

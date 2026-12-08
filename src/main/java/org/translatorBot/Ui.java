@@ -20,21 +20,21 @@ import java.util.List;
  */
 public class Ui {
     /** Префикс callback-данных для перехода на страницу истории. */
-    public static final String HISTORY_PAGE_PREFIX = "HISTORY_PAGE_";
+    public final String historyPagePrefix = "HISTORY_PAGE_";
     /** Префикс callback-данных для выбора языка-цели в настройках. */
-    public static final String SET_TARGET_PREFIX = "SET_TARGET_";
+    public final String setTargetPrefix = "SET_TARGET_";
     /** Значение «язык-цель не задан». */
-    public static final String SET_TARGET_NONE = SET_TARGET_PREFIX + "NONE";
+    public final String setTargetNone = setTargetPrefix + "NONE";
     /** Callback-данные режима «только текст». */
-    public static final String SET_MODE_TEXT = "SET_MODE_TEXT";
+    public final String setModeText = "SET_MODE_TEXT";
     /** Callback-данные режима «текст + голос». */
-    public static final String SET_MODE_VOICE = "SET_MODE_VOICE";
+    public final String setModeVoice = "SET_MODE_VOICE";
 
     /** Формат даты и времени в истории и профиле. */
-    private static final DateTimeFormatter DATE_TIME =
+    private final DateTimeFormatter dateTime =
             DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm");
     /** Формат даты регистрации. */
-    private static final DateTimeFormatter DATE =
+    private final DateTimeFormatter date =
             DateTimeFormatter.ofPattern("dd.MM.yyyy");
 
     /** Приветственное сообщение. */
@@ -180,7 +180,7 @@ public class Ui {
                 ? safe(record.materialName())
                 : preview(record.sourceText()) + " → " + preview(record.translatedText());
         return number + ". " + icon(record.materialType()) + " " + direction + " "
-                + DATE_TIME.format(record.createdAt().atZone(zone)) + " " + body;
+                + dateTime.format(record.createdAt().atZone(zone)) + " " + body;
     }
 
     /**
@@ -195,7 +195,7 @@ public class Ui {
         return profileHeader + "\n"
                 + "Имя: " + (profile.userName() == null ? "—" : profile.userName()) + "\n"
                 + "Платформа: " + platformName(platform) + "\n"
-                + "Дата регистрации: " + DATE.format(profile.registeredAt().atZone(profile.timeZone())) + "\n"
+                + "Дата регистрации: " + date.format(profile.registeredAt().atZone(profile.timeZone())) + "\n"
                 + "Язык-цель по умолчанию: " + languageName(profile.target()) + "\n"
                 + "📊 Личная статистика\n"
                 + statisticsBody(stats);
@@ -304,13 +304,13 @@ public class Ui {
                 rows.add(languages);
                 languages = new ArrayList<>();
             }
-            languages.add(button(language.label, SET_TARGET_PREFIX + language.name()));
+            languages.add(button(language.label, setTargetPrefix + language.name()));
         }
-        languages.add(button(noTarget, SET_TARGET_NONE));
+        languages.add(button(noTarget, setTargetNone));
         rows.add(languages);
         rows.add(row(
-                button("Только текст", SET_MODE_TEXT),
-                button("Текст + голос", SET_MODE_VOICE)));
+                button("Только текст", setModeText),
+                button("Текст + голос", setModeVoice)));
         rows.add(row(button("\uD83C\uDFE0 В меню", "MENU")));
         return new AppKeyboard(rows);
     }
@@ -341,13 +341,13 @@ public class Ui {
             List<AppButton> navigation = new ArrayList<>();
             if (hasNewer) {
                 navigation.add(button("⬅️ Назад",
-                        HISTORY_PAGE_PREFIX + (page - 1) + "_" + anchorId));
+                        historyPagePrefix + (page - 1) + "_" + anchorId));
             }
             navigation.add(button("Страница " + (page + 1),
-                    HISTORY_PAGE_PREFIX + page + "_" + anchorId));
+                    historyPagePrefix + page + "_" + anchorId));
             if (hasOlder) {
                 navigation.add(button("Вперед ➡️",
-                        HISTORY_PAGE_PREFIX + (page + 1) + "_" + anchorId));
+                        historyPagePrefix + (page + 1) + "_" + anchorId));
             }
             rows.add(navigation);
         }

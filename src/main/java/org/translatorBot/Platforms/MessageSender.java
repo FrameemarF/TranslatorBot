@@ -2,13 +2,11 @@ package org.translatorBot.Platforms;
 
 import org.translatorBot.Model.AppKeyboard;
 
-import java.nio.file.Path;
-
 /**
  * Универсальный интерфейс для отправки сообщений и работы с файлами.
  * Позволяет абстрагировать бизнес-логику от конкретной платформы (Telegram, VK и т.д.).
  */
-public interface MessageSender {
+public interface MessageSender extends FileDownloader {
 
     /**
      * Отправляет текстовое сообщение без клавиатуры.
@@ -35,26 +33,15 @@ public interface MessageSender {
     void ackCallback(String callbackId);
 
     /**
-     * Скачивает файл по идентификатору во временный файл.
-     * <p>
-     * Вызывающий код отвечает за удаление полученного файла.
-     *
-     * @param fileId идентификатор файла
-     * @return путь к скачанному временному файлу
-     * @throws FileDownloadException при ошибке скачивания
-     */
-    Path download(String fileId);
-
-    /**
      * Отправляет документ с подписью и клавиатурой.
      *
      * @param chatId   идентификатор чата
      * @param fileName имя файла
-     * @param content  путь к содержимому файла
+     * @param content  содержимое файла
      * @param caption  подпись
      * @param keyboard универсальная клавиатура или {@code null}
      */
-    void sendDocument(long chatId, String fileName, Path content, String caption, AppKeyboard keyboard);
+    void sendDocument(long chatId, String fileName, byte[] content, String caption, AppKeyboard keyboard);
 
     /**
      * Отправляет голосовое сообщение.

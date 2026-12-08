@@ -7,10 +7,8 @@ import org.translatorBot.History.FakeHistoryService;
 import org.translatorBot.History.Platform;
 import org.translatorBot.History.TranslationRecord;
 import org.translatorBot.Language;
-import org.translatorBot.Model.AppKeyboard;
 import org.translatorBot.Model.MessageType;
 import org.translatorBot.Model.UserMessage;
-import org.translatorBot.Platforms.MessageSender;
 import org.translatorBot.Service.Speech.SpeechSynthesisService;
 import org.translatorBot.Service.Translation.TranslationException;
 import org.translatorBot.Service.Translation.TranslationService;
@@ -31,7 +29,6 @@ class TextHandlerTest {
 
     private final long chatId = 100L;
 
-    private FakeSender sender;
     private FakeTranslator translator;
     private FakeHistoryService history;
     private Ui ui;
@@ -40,7 +37,6 @@ class TextHandlerTest {
 
     @BeforeEach
     void setUp() {
-        sender = new FakeSender();
         translator = new FakeTranslator();
         history = new FakeHistoryService();
         ui = new Ui();
@@ -48,10 +44,9 @@ class TextHandlerTest {
         users.profile = new UserProfile("Илья", Instant.now(), Language.EN,
                 ResponseMode.TEXT, ZoneOffset.UTC);
         SpeechSynthesisService tts = (text, language) -> List.of();
-        VoiceReplySender voiceReply = new VoiceReplySender(
-                sender, tts, users, Platform.TELEGRAM);
-        handler = new TextHandler(sender, translator, ui, history,
-                Platform.TELEGRAM, voiceReply);
+        VoiceReplyPreparer voiceReply = new VoiceReplyPreparer(
+                tts, users, Platform.TELEGRAM);
+        handler = new TextHandler(translator, ui, history, Platform.TELEGRAM, voiceReply);
         session = new Session();
         session.setSource(Language.RU);
         session.setTarget(Language.EN);
@@ -65,16 +60,16 @@ class TextHandlerTest {
 
     @Test
     void shouldRejectBlankText() {
-        handler.handle(createMessage("   "), session);
-        Assertions.assertEquals(ui.emptyText, sender.lastText);
+        Reply reply = handler.handle(createMessage("   "), session);
+        Assertions.assertEquals(ui.emptyText, reply.text());
         Assertions.assertEquals(0, translator.translateCalls);
     }
 
     @Test
     void shouldRejectTooLongText() {
         String longText = "a".repeat(TranslationService.MAX_TEXT_LENGTH + 1);
-        handler.handle(createMessage(longText), session);
-        Assertions.assertEquals(ui.tooLong, sender.lastText);
+        Reply reply = handler.handle(createMessage(longText), session);
+        Assertions.assertEquals(ui.tooLong, reply.text());
         Assertions.assertEquals(0, translator.translateCalls);
     }
 
@@ -82,12 +77,12 @@ class TextHandlerTest {
     void shouldTranslateTextAndChangeState() {
         translator.result = "Hello";
         translator.detectedLanguage = Language.RU;
-        handler.handle(createMessage("Привет"), session);
+        Reply reply = handler.handle(createMessage("Привет"), session);
 
         Assertions.assertEquals(1, translator.translateCalls);
         Assertions.assertEquals("Привет", translator.lastText);
-        Assertions.assertEquals(ui.translation("Hello"), sender.lastText);
-        Assertions.assertNotNull(sender.lastKeyboard);
+        Assertions.assertEquals(ui.translation("Hello"), reply.text());
+        Assertions.assertNotNull(reply.keyboard());
         Assertions.assertEquals(Session.State.IDLE, session.getState());
         Assertions.assertEquals(1, history.saveCalls);
         Assertions.assertEquals(chatId, history.lastAccountId);
@@ -106,9 +101,9 @@ class TextHandlerTest {
         translator.result = "Hello";
         history.fail = true;
 
-        handler.handle(createMessage("Привет"), session);
+        Reply reply = handler.handle(createMessage("Привет"), session);
 
-        Assertions.assertTrue(sender.lastText.contains(ui.historySaveFailed));
+        Assertions.assertTrue(reply.text().contains(ui.historySaveFailed));
         Assertions.assertEquals(Session.State.IDLE, session.getState());
     }
 
@@ -127,17 +122,17 @@ class TextHandlerTest {
     void shouldHandleTranslationError() {
         translator.shouldThrow = true;
         translator.detectedLanguage = Language.RU;
-        handler.handle(createMessage("Привет"), session);
-        Assertions.assertEquals(ui.translateErr, sender.lastText);
+        Reply reply = handler.handle(createMessage("Привет"), session);
+        Assertions.assertEquals(ui.translateErr, reply.text());
         Assertions.assertEquals(Session.State.WAITING_TEXT, session.getState());
     }
 
     @Test
     void shouldRejectWrongLanguage() {
         translator.detectedLanguage = Language.EN;
-        handler.handle(createMessage("Hello"), session);
+        Reply reply = handler.handle(createMessage("Hello"), session);
 
-        Assertions.assertTrue(sender.lastText.contains("не совпадает"));
+        Assertions.assertTrue(reply.text().contains("не совпадает"));
         Assertions.assertEquals(0, translator.translateCalls);
         Assertions.assertEquals(Session.State.WAITING_TEXT, session.getState());
     }
@@ -146,42 +141,10 @@ class TextHandlerTest {
     void shouldTranslateWhenLanguageDetectionFails() {
         translator.detectedLanguage = null;
         translator.result = "Привет";
-        handler.handle(createMessage("Hello"), session);
+        Reply reply = handler.handle(createMessage("Hello"), session);
 
         Assertions.assertEquals(1, translator.translateCalls);
-        Assertions.assertEquals(ui.translation("Привет"), sender.lastText);
-    }
-
-    /** Заглушка MessageSender. */
-    private static class FakeSender implements MessageSender {
-        int sendCalls;
-        String lastText;
-        AppKeyboard lastKeyboard;
-
-        @Override
-        public void send(long chatId, String text, AppKeyboard keyboard) {
-            sendCalls++;
-            lastText = text;
-            lastKeyboard = keyboard;
-        }
-
-        @Override
-        public void send(long chatId, String text) {
-            send(chatId, text, null);
-        }
-
-        @Override
-        public void ackCallback(String callbackId) {}
-
-        @Override
-        public java.nio.file.Path download(String fileId) { return null; }
-
-        @Override
-        public void sendDocument(long chatId, String fileName, java.nio.file.Path content,
-                                 String caption, AppKeyboard keyboard) {}
-
-        @Override
-        public void sendVoice(long chatId, byte[] audio, String fileName) {}
+        Assertions.assertEquals(ui.translation("Привет"), reply.text());
     }
 
     /** Заглушка TranslationService. */
