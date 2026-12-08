@@ -2,7 +2,6 @@ package org.translatorBot.Handler;
 
 import org.translatorBot.History.Platform;
 import org.translatorBot.Language;
-import org.translatorBot.Platforms.MessageSender;
 import org.translatorBot.Ui;
 import org.translatorBot.User.ResponseMode;
 import org.translatorBot.User.UserProfile;
@@ -14,19 +13,16 @@ import java.util.Optional;
  * Экран настроек: язык-цель и режим ответа по умолчанию.
  */
 public class SettingsHandler {
-    private final MessageSender sender;
     private final UserService users;
     private final Ui ui;
     private final Platform platform;
 
     /**
-     * @param sender   отправитель сообщений
      * @param users    профили пользователей
      * @param ui       тексты интерфейса
      * @param platform платформа пользователя
      */
-    public SettingsHandler(MessageSender sender, UserService users, Ui ui, Platform platform) {
-        this.sender = sender;
+    public SettingsHandler(UserService users, Ui ui, Platform platform) {
         this.users = users;
         this.ui = ui;
         this.platform = platform;
@@ -37,14 +33,14 @@ public class SettingsHandler {
      *
      * @param chatId    идентификатор чата
      * @param accountId идентификатор аккаунта
+     * @return ответ с настройками
      */
-    public void show(long chatId, long accountId) {
+    public Reply show(long chatId, long accountId) {
         Optional<UserProfile> profile = users.profile(platform, accountId);
         if (profile.isEmpty()) {
-            sender.send(chatId, ui.settingsUnavailable);
-            return;
+            return new Reply(chatId, ui.settingsUnavailable);
         }
-        sender.send(chatId, ui.settings(profile.get()),
+        return new Reply(chatId, ui.settings(profile.get()),
                 ui.settingsMenu(profile.get().target(), profile.get().responseMode()));
     }
 
@@ -54,13 +50,13 @@ public class SettingsHandler {
      * @param chatId    идентификатор чата
      * @param accountId идентификатор аккаунта
      * @param target    язык или {@code null}, чтобы сбросить настройку
+     * @return ответ с обновлёнными настройками
      */
-    public void selectTarget(long chatId, long accountId, Language target) {
+    public Reply selectTarget(long chatId, long accountId, Language target) {
         if (users.saveTarget(platform, accountId, target)) {
-            show(chatId, accountId);
-        } else {
-            sender.send(chatId, ui.settingsUnavailable);
+            return show(chatId, accountId);
         }
+        return new Reply(chatId, ui.settingsUnavailable);
     }
 
     /**
@@ -69,17 +65,16 @@ public class SettingsHandler {
      * @param chatId    идентификатор чата
      * @param accountId идентификатор аккаунта
      * @param mode      новый режим
+     * @return ответ с подтверждением
      */
-    public void selectMode(long chatId, long accountId, ResponseMode mode) {
+    public Reply selectMode(long chatId, long accountId, ResponseMode mode) {
         if (!users.saveMode(platform, accountId, mode)) {
-            sender.send(chatId, ui.settingsUnavailable);
-            return;
+            return new Reply(chatId, ui.settingsUnavailable);
         }
         Optional<UserProfile> profile = users.profile(platform, accountId);
         if (profile.isEmpty()) {
-            sender.send(chatId, ui.settingsUnavailable);
-            return;
+            return new Reply(chatId, ui.settingsUnavailable);
         }
-        sender.send(chatId, ui.settingsSaved(profile.get()), ui.menuOnly());
+        return new Reply(chatId, ui.settingsSaved(profile.get()), ui.menuOnly());
     }
 }

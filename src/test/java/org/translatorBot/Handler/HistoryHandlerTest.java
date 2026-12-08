@@ -9,7 +9,6 @@ import org.translatorBot.History.TranslationRecord;
 import org.translatorBot.Language;
 import org.translatorBot.Model.AppKeyboard;
 import org.translatorBot.Model.MessageType;
-import org.translatorBot.Platforms.MessageSender;
 import org.translatorBot.Ui;
 import org.translatorBot.User.FakeUserService;
 import org.translatorBot.User.ResponseMode;
@@ -31,8 +30,6 @@ class HistoryHandlerTest {
     /** Идентификатор аккаунта пользователя. */
     private final long accountId = 200L;
 
-    /** Заглушка отправителя. */
-    private RecordingSender sender;
     /** Заглушка хранилища истории. */
     private FakeHistoryService history;
     /** Заглушка профилей пользователей. */
@@ -44,23 +41,22 @@ class HistoryHandlerTest {
 
     @BeforeEach
     void setUp() {
-        sender = new RecordingSender();
         history = new FakeHistoryService();
         history.newestId = 42;
         users = new FakeUserService();
         users.profile = new UserProfile("Илья", Instant.now(), Language.EN,
                 ResponseMode.TEXT, java.time.ZoneOffset.UTC);
         ui = new Ui();
-        handler = new HistoryHandler(sender, history, users, ui, Platform.TELEGRAM);
+        handler = new HistoryHandler(history, users, ui, Platform.TELEGRAM);
     }
 
     /** Пустая история сопровождается подсказкой и клавиатурой. */
     @Test
     void emptyHistoryShowsHint() {
-        handler.show(chatId, accountId);
+        Reply reply = handler.show(chatId, accountId);
 
-        Assertions.assertEquals(ui.historyEmpty, sender.lastText);
-        Assertions.assertNotNull(sender.lastKeyboard);
+        Assertions.assertEquals(ui.historyEmpty, reply.text());
+        Assertions.assertNotNull(reply.keyboard());
         Assertions.assertEquals(accountId, history.lastAccountId);
         Assertions.assertEquals(HistoryHandler.HISTORY_LIMIT + 1, history.lastLimit);
         Assertions.assertEquals(0, history.lastOffset);
@@ -73,15 +69,15 @@ class HistoryHandlerTest {
         history.records.add(record(Language.RU, Language.EN, "Привет", "Hello"));
         history.records.add(record(Language.DE, Language.FR, "Hallo", "Bonjour"));
 
-        handler.show(chatId, accountId);
+        Reply reply = handler.show(chatId, accountId);
 
-        Assertions.assertTrue(sender.lastText.startsWith(ui.historyHeader));
-        Assertions.assertTrue(sender.lastText.contains("Привет"));
-        Assertions.assertTrue(sender.lastText.contains("Hello"));
-        Assertions.assertTrue(sender.lastText.contains("Hallo"));
-        Assertions.assertTrue(sender.lastText.contains("Bonjour"));
-        Assertions.assertTrue(sender.lastText.contains("01.01.2026 00:00"));
-        Assertions.assertNotNull(sender.lastKeyboard);
+        Assertions.assertTrue(reply.text().startsWith(ui.historyHeader));
+        Assertions.assertTrue(reply.text().contains("Привет"));
+        Assertions.assertTrue(reply.text().contains("Hello"));
+        Assertions.assertTrue(reply.text().contains("Hallo"));
+        Assertions.assertTrue(reply.text().contains("Bonjour"));
+        Assertions.assertTrue(reply.text().contains("01.01.2026 00:00"));
+        Assertions.assertNotNull(reply.keyboard());
     }
 
     /** Первая страница показывает кнопку перехода к более старым записям. */
@@ -89,13 +85,13 @@ class HistoryHandlerTest {
     void firstPageShowsOlderButtonWhenHistoryIsLonger() {
         addRecords(12);
 
-        handler.show(chatId, accountId);
+        Reply reply = handler.show(chatId, accountId);
 
-        List<String> callbacks = callbacks(sender.lastKeyboard);
+        List<String> callbacks = callbacks(reply.keyboard());
         Assertions.assertTrue(callbacks.contains("HISTORY_PAGE_0_42"));
         Assertions.assertTrue(callbacks.contains("HISTORY_PAGE_1_42"));
-        Assertions.assertTrue(sender.lastText.contains("10. "));
-        Assertions.assertFalse(sender.lastText.contains("11. "));
+        Assertions.assertTrue(reply.text().contains("10. "));
+        Assertions.assertFalse(reply.text().contains("11. "));
     }
 
     /** Вторая страница продолжает нумерацию и позволяет вернуться к более новым записям. */
@@ -103,13 +99,13 @@ class HistoryHandlerTest {
     void nextPageShowsOlderAndNewerButtons() {
         addRecords(12);
 
-        handler.showPage(chatId, accountId, 1, 42);
+        Reply reply = handler.showPage(chatId, accountId, 1, 42);
 
-        List<String> callbacks = callbacks(sender.lastKeyboard);
+        List<String> callbacks = callbacks(reply.keyboard());
         Assertions.assertTrue(callbacks.contains("HISTORY_PAGE_0_42"));
         Assertions.assertFalse(callbacks.contains("HISTORY_PAGE_2_42"));
-        Assertions.assertTrue(sender.lastText.contains("11. "));
-        Assertions.assertTrue(sender.lastText.contains("12. "));
+        Assertions.assertTrue(reply.text().contains("11. "));
+        Assertions.assertTrue(reply.text().contains("12. "));
         Assertions.assertEquals(10, history.lastOffset);
         Assertions.assertEquals(42, history.lastMaxId);
         Assertions.assertEquals(HistoryHandler.HISTORY_LIMIT + 1, history.lastLimit);
@@ -120,9 +116,9 @@ class HistoryHandlerTest {
     void lastFullPageHasNoOlderButton() {
         addRecords(10);
 
-        handler.show(chatId, accountId);
+        Reply reply = handler.show(chatId, accountId);
 
-        Assertions.assertFalse(callbacks(sender.lastKeyboard).contains("HISTORY_PAGE_1_42"));
+        Assertions.assertFalse(callbacks(reply.keyboard()).contains("HISTORY_PAGE_1_42"));
     }
 
     /** При недоступности хранилища показывается предупреждение. */
@@ -130,10 +126,10 @@ class HistoryHandlerTest {
     void unavailableHistoryShowsWarning() {
         history.fail = true;
 
-        handler.show(chatId, accountId);
+        Reply reply = handler.show(chatId, accountId);
 
-        Assertions.assertEquals(ui.historyUnavailable, sender.lastText);
-        Assertions.assertNull(sender.lastKeyboard);
+        Assertions.assertEquals(ui.historyUnavailable, reply.text());
+        Assertions.assertNull(reply.keyboard());
     }
 
     /** Успешная очистка удаляет записи и подтверждается пользователю. */
@@ -141,12 +137,12 @@ class HistoryHandlerTest {
     void clearRemovesHistoryAndConfirms() {
         history.records.add(record(Language.RU, Language.EN, "Привет", "Hello"));
 
-        handler.clear(chatId, accountId);
+        Reply reply = handler.clear(chatId, accountId);
 
-        Assertions.assertEquals(ui.historyCleared, sender.lastText);
+        Assertions.assertEquals(ui.historyCleared, reply.text());
         Assertions.assertTrue(history.records.isEmpty());
         Assertions.assertEquals(accountId, history.lastAccountId);
-        Assertions.assertNotNull(sender.lastKeyboard);
+        Assertions.assertNotNull(reply.keyboard());
     }
 
     /** При недоступности хранилища очистка не выполняется. */
@@ -154,10 +150,10 @@ class HistoryHandlerTest {
     void unavailableClearShowsWarning() {
         history.fail = true;
 
-        handler.clear(chatId, accountId);
+        Reply reply = handler.clear(chatId, accountId);
 
-        Assertions.assertEquals(ui.historyUnavailable, sender.lastText);
-        Assertions.assertNull(sender.lastKeyboard);
+        Assertions.assertEquals(ui.historyUnavailable, reply.text());
+        Assertions.assertNull(reply.keyboard());
     }
 
     /**
@@ -199,29 +195,5 @@ class HistoryHandlerTest {
         return new TranslationRecord(
                 MessageType.TEXT, source, target, sourceText, translated,
                 null, Instant.parse("2026-01-01T00:00:00Z"));
-    }
-
-    /** Заглушка отправителя, запоминающая последнее сообщение. */
-    private class RecordingSender implements MessageSender {
-        /** Текст последнего отправленного сообщения. */
-        String lastText;
-        /** Клавиатура последнего отправленного сообщения. */
-        AppKeyboard lastKeyboard;
-
-        @Override
-        public void send(long chatId, String text) {
-            send(chatId, text, null);
-        }
-
-        @Override
-        public void send(long chatId, String text, AppKeyboard keyboard) {
-            lastText = text;
-            lastKeyboard = keyboard;
-        }
-
-        @Override public void ackCallback(String callbackId) {}
-        @Override public java.nio.file.Path download(String fileId) { return null; }
-        @Override public void sendDocument(long chatId, String fileName, java.nio.file.Path content, String caption, AppKeyboard keyboard) {}
-        @Override public void sendVoice(long chatId, byte[] audio, String fileName) {}
     }
 }

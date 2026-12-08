@@ -9,9 +9,8 @@ import org.translatorBot.User.UserService;
 /**
  * Обработчик команд пользователя.
  * <p>
- * Только сопоставляет команду с нужным действием: шаги диалога выполняет
- * {@link DialogFlow}, историю — {@link HistoryHandler}, профиль, настройки
- * и статистику — соответствующие обработчики.
+ * Только сопоставляет команду с нужным действием и возвращает ответ.
+ * Отправкой ответа занимается {@link Router}.
  */
 public class CommandHandler {
     /** Шаги диалога. */
@@ -57,10 +56,11 @@ public class CommandHandler {
      * @param accountId идентификатор аккаунта
      * @param text      текст сообщения, начинающийся с «/»
      * @param session   сессия пользователя
+     * @return ответ на команду
      */
-    public void handle(long chatId, long accountId, String text, Session session) {
+    public Reply handle(long chatId, long accountId, String text, Session session) {
         String command = text.trim().split("\\s+")[0];
-        switch (command) {
+        return switch (command) {
             case "/start"         -> flow.showMenu(chatId, session);
             case "/help"          -> flow.showHelp(chatId);
             case "/translate"     -> flow.startTranslation(chatId, session, defaultTarget(accountId));
@@ -70,11 +70,8 @@ public class CommandHandler {
             case "/profile"       -> profile.show(chatId, accountId);
             case "/settings"      -> settings.show(chatId, accountId);
             case "/stats"         -> stats.show(chatId);
-            default               -> {
-                flow.showUnknown(chatId);
-                flow.showHelp(chatId);
-            }
-        }
+            default               -> flow.showUnknownAndHelp(chatId);
+        };
     }
 
     /**

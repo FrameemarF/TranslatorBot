@@ -6,15 +6,12 @@ import org.junit.jupiter.api.Test;
 import org.translatorBot.History.FakeHistoryService;
 import org.translatorBot.History.Platform;
 import org.translatorBot.Language;
-import org.translatorBot.Model.AppKeyboard;
-import org.translatorBot.Platforms.MessageSender;
 import org.translatorBot.Session.Session;
 import org.translatorBot.Ui;
 import org.translatorBot.User.FakeUserService;
 import org.translatorBot.User.ResponseMode;
 import org.translatorBot.User.UserProfile;
 
-import java.nio.file.Path;
 import java.time.Instant;
 import java.time.ZoneOffset;
 
@@ -23,7 +20,7 @@ import java.time.ZoneOffset;
  * <p>
  * Проверяют, что каждая поддерживаемая команда вызывает соответствующий метод
  * у диалога или профильных обработчиков, а неизвестная команда приводит
- * к показу ошибки и справки.
+ * к показу сообщения об ошибке с подсказкой.
  */
 class CommandHandlerTest {
 
@@ -47,8 +44,9 @@ class CommandHandlerTest {
         settings = new FakeSettingsHandler();
         stats = new FakeStatsHandler();
         users = new FakeUserService();
+        Ui ui = new Ui();
         HistoryHandler historyHandler = new HistoryHandler(
-                new RecordingSender(), history, users, new Ui(), Platform.TELEGRAM);
+                history, users, ui, Platform.TELEGRAM);
         session = new Session();
         handler = new CommandHandler(flow, historyHandler, profile, settings, stats,
                 users, Platform.TELEGRAM);
@@ -150,13 +148,12 @@ class CommandHandlerTest {
         Assertions.assertEquals(chatId, stats.lastChatId);
     }
 
-    /** Неизвестная команда вызывает показ ошибки и справки. */
+    /** Неизвестная команда вызывает показ ошибки с подсказкой. */
     @Test
-    void unknownCommandCallsShowUnknownAndShowHelp() {
+    void unknownCommandCallsShowUnknownAndHelp() {
         handler.handle(chatId, chatId, "/foobar", session);
 
-        Assertions.assertEquals(1, flow.showUnknownCalls);
-        Assertions.assertEquals(1, flow.showHelpCalls);
+        Assertions.assertEquals(1, flow.showUnknownAndHelpCalls);
         Assertions.assertEquals(0, flow.showMenuCalls);
         Assertions.assertEquals(0, flow.startTranslationCalls);
     }
@@ -169,42 +166,33 @@ class CommandHandlerTest {
         Assertions.assertEquals(1, flow.showMenuCalls);
     }
 
-    /** Минимальная заглушка отправителя для {@link HistoryHandler}. */
-    private static class RecordingSender implements MessageSender {
-        @Override public void send(long chatId, String text) {}
-        @Override public void send(long chatId, String text, AppKeyboard keyboard) {}
-        @Override public void ackCallback(String callbackId) {}
-        @Override public Path download(String fileId) { return null; }
-        @Override public void sendDocument(long chatId, String fileName, Path content, String caption, AppKeyboard keyboard) {}
-        @Override public void sendVoice(long chatId, byte[] audio, String fileName) {}
-    }
-
     /** Заглушка {@link DialogFlow}, запоминающая вызовы методов. */
     private static class FakeDialogFlow extends DialogFlow {
         int showMenuCalls;
         int showHelpCalls;
         int startTranslationCalls;
         int goBackCalls;
-        int showUnknownCalls;
+        int showUnknownAndHelpCalls;
 
         long lastChatId;
         Session lastSession;
         Language lastDefaultTarget;
 
         FakeDialogFlow() {
-            super(null, null);
+            super(null);
         }
 
-        @Override public void showMenu(long chatId, Session s) { showMenuCalls++; lastChatId = chatId; lastSession = s; }
-        @Override public void showHelp(long chatId) { showHelpCalls++; lastChatId = chatId; }
-        @Override public void startTranslation(long chatId, Session s, Language defaultTarget) {
+        @Override public Reply showMenu(long chatId, Session s) { showMenuCalls++; lastChatId = chatId; lastSession = s; return null; }
+        @Override public Reply showHelp(long chatId) { showHelpCalls++; lastChatId = chatId; return null; }
+        @Override public Reply startTranslation(long chatId, Session s, Language defaultTarget) {
             startTranslationCalls++;
             lastChatId = chatId;
             lastSession = s;
             lastDefaultTarget = defaultTarget;
+            return null;
         }
-        @Override public void goBack(long chatId, Session s) { goBackCalls++; lastChatId = chatId; lastSession = s; }
-        @Override public void showUnknown(long chatId) { showUnknownCalls++; }
+        @Override public Reply goBack(long chatId, Session s) { goBackCalls++; lastChatId = chatId; lastSession = s; return null; }
+        @Override public Reply showUnknownAndHelp(long chatId) { showUnknownAndHelpCalls++; return null; }
     }
 
     /** Заглушка {@link ProfileHandler}. */
@@ -213,10 +201,10 @@ class CommandHandlerTest {
         long lastAccountId;
 
         FakeProfileHandler() {
-            super(null, null, null, null, null);
+            super(null, null, null, null);
         }
 
-        @Override public void show(long chatId, long accountId) { showCalls++; lastAccountId = accountId; }
+        @Override public Reply show(long chatId, long accountId) { showCalls++; lastAccountId = accountId; return null; }
     }
 
     /** Заглушка {@link SettingsHandler}. */
@@ -225,10 +213,10 @@ class CommandHandlerTest {
         long lastAccountId;
 
         FakeSettingsHandler() {
-            super(null, null, null, null);
+            super(null, null, null);
         }
 
-        @Override public void show(long chatId, long accountId) { showCalls++; lastAccountId = accountId; }
+        @Override public Reply show(long chatId, long accountId) { showCalls++; lastAccountId = accountId; return null; }
     }
 
     /** Заглушка {@link StatsHandler}. */
@@ -237,9 +225,9 @@ class CommandHandlerTest {
         long lastChatId;
 
         FakeStatsHandler() {
-            super(null, null, null);
+            super(null, null);
         }
 
-        @Override public void show(long chatId) { showCalls++; lastChatId = chatId; }
+        @Override public Reply show(long chatId) { showCalls++; lastChatId = chatId; return null; }
     }
 }

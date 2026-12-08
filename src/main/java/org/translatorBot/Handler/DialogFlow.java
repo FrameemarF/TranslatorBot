@@ -1,7 +1,6 @@
 package org.translatorBot.Handler;
 
 import org.translatorBot.Language;
-import org.translatorBot.Platforms.MessageSender;
 import org.translatorBot.Session.Session;
 import org.translatorBot.Ui;
 
@@ -9,22 +8,18 @@ import org.translatorBot.Ui;
  * Шаги диалога бота: показ меню и справки, выбор языков, запрос текста
  * и возврат на предыдущий шаг.
  * <p>
- * Класс общий для {@link CommandHandler}, {@link CallbackHandler} и {@link Router}:
- * Каждый шаг меняет состояние {@link Session} и отправляет пользователю
- * соответствующее сообщение.
+ * Каждый шаг меняет состояние {@link Session} и возвращает готовый {@link Reply}.
+ * Отправкой ответа занимается {@link Router}.
  */
 public class DialogFlow {
-    private final MessageSender sender;
     private final Ui ui;
 
     /**
      * Создаёт сценарий диалога с заданными зависимостями.
      *
-     * @param sender отправитель сообщений
-     * @param ui     источник текстов и клавиатур
+     * @param ui источник текстов и клавиатур
      */
-    public DialogFlow(MessageSender sender, Ui ui) {
-        this.sender = sender;
+    public DialogFlow(Ui ui) {
         this.ui = ui;
     }
 
@@ -33,46 +28,61 @@ public class DialogFlow {
      *
      * @param chatId идентификатор чата
      * @param s      сессия пользователя
+     * @return ответ с главным меню
      */
-    public void showMenu(long chatId, Session s) {
+    public Reply showMenu(long chatId, Session s) {
         s.reset();
-        sender.send(chatId, ui.start, ui.mainMenu());
+        return new Reply(chatId, ui.start, ui.mainMenu());
     }
 
     /**
      * Показывает справку.
      *
      * @param chatId идентификатор чата
+     * @return ответ со справкой
      */
-    public void showHelp(long chatId) {
-        sender.send(chatId, ui.help);
+    public Reply showHelp(long chatId) {
+        return new Reply(chatId, ui.help);
     }
 
     /**
      * Сообщает, что команда или кнопка не распознаны.
      *
      * @param chatId идентификатор чата
+     * @return ответ с предупреждением
      */
-    public void showUnknown(long chatId) {
-        sender.send(chatId, ui.unknownCmd);
+    public Reply showUnknown(long chatId) {
+        return new Reply(chatId, ui.unknownCmd);
+    }
+
+    /**
+     * Сообщает о неизвестной команде и показывает справку.
+     *
+     * @param chatId идентификатор чата
+     * @return ответ с предупреждением и справкой
+     */
+    public Reply showUnknownAndHelp(long chatId) {
+        return new Reply(chatId, ui.unknownCmd + "\n\n" + ui.help);
     }
 
     /**
      * Подсказывает, как начать работу, если сообщение пришло вне сценария перевода.
      *
      * @param chatId идентификатор чата
+     * @return ответ с подсказкой
      */
-    public void showUseStart(long chatId) {
-        sender.send(chatId, ui.useStart, ui.mainMenu());
+    public Reply showUseStart(long chatId) {
+        return new Reply(chatId, ui.useStart, ui.mainMenu());
     }
 
     /**
      * Сообщает, что присланный тип материала не поддерживается.
      *
      * @param chatId идентификатор чата
+     * @return ответ с предупреждением
      */
-    public void showUnsupportedMaterial(long chatId) {
-        sender.send(chatId, ui.unsupportedMaterial);
+    public Reply showUnsupportedMaterial(long chatId) {
+        return new Reply(chatId, ui.unsupportedMaterial);
     }
 
     /**
@@ -82,11 +92,12 @@ public class DialogFlow {
      *
      * @param chatId идентификатор чата
      * @param s      сессия пользователя
+     * @return ответ с выбором языка-источника
      */
-    public void startSourceChoice(long chatId, Session s) {
+    public Reply startSourceChoice(long chatId, Session s) {
         s.reset();
         s.setState(Session.State.CHOOSING_SOURCE);
-        sender.send(chatId, ui.chooseSourceLang, ui.sourceChoice());
+        return new Reply(chatId, ui.chooseSourceLang, ui.sourceChoice());
     }
 
     /**
@@ -96,12 +107,13 @@ public class DialogFlow {
      * @param chatId        идентификатор чата
      * @param s             сессия пользователя
      * @param defaultTarget язык-цель по умолчанию или {@code null}
+     * @return ответ с выбором языка-источника
      */
-    public void startTranslation(long chatId, Session s, Language defaultTarget) {
+    public Reply startTranslation(long chatId, Session s, Language defaultTarget) {
         s.reset();
         s.setTarget(defaultTarget);
         s.setState(Session.State.CHOOSING_SOURCE);
-        sender.send(chatId, ui.chooseSourceLang, ui.sourceChoice());
+        return new Reply(chatId, ui.chooseSourceLang, ui.sourceChoice());
     }
 
     /**
@@ -111,21 +123,20 @@ public class DialogFlow {
      * @param chatId идентификатор чата
      * @param s      сессия пользователя
      * @param source выбранный язык-источник
+     * @return следующий шаг диалога
      */
-    public void pickSource(long chatId, Session s, Language source) {
+    public Reply pickSource(long chatId, Session s, Language source) {
         s.setSource(source);
-        if (s.getTarget() != null) {
-            if (s.getTarget() == source) {
-                s.setTarget(null);
-                s.setState(Session.State.CHOOSING_TARGET);
-                sender.send(chatId, ui.sameLanguages, ui.targetChoice());
-            } else {
-                askForText(chatId, s);
-            }
-            return;
+        if (s.getTarget() == null) {
+            s.setState(Session.State.CHOOSING_TARGET);
+            return new Reply(chatId, ui.chooseTargetLang, ui.targetChoice());
         }
-        s.setState(Session.State.CHOOSING_TARGET);
-        sender.send(chatId, ui.chooseTargetLang, ui.targetChoice());
+        if (s.getTarget() == source) {
+            s.setTarget(null);
+            s.setState(Session.State.CHOOSING_TARGET);
+            return new Reply(chatId, ui.sameLanguages, ui.targetChoice());
+        }
+        return askForText(chatId, s);
     }
 
     /**
@@ -135,14 +146,14 @@ public class DialogFlow {
      * @param chatId идентификатор чата
      * @param s      сессия пользователя
      * @param target выбранный язык-цель
+     * @return следующий шаг диалога
      */
-    public void pickTarget(long chatId, Session s, Language target) {
+    public Reply pickTarget(long chatId, Session s, Language target) {
         if (target == s.getSource()) {
-            sender.send(chatId, ui.sameLanguages, ui.targetChoice());
-            return;
+            return new Reply(chatId, ui.sameLanguages, ui.targetChoice());
         }
         s.setTarget(target);
-        askForText(chatId, s);
+        return askForText(chatId, s);
     }
 
     /**
@@ -151,10 +162,11 @@ public class DialogFlow {
      *
      * @param chatId идентификатор чата
      * @param s      сессия пользователя
+     * @return ответ с запросом материала
      */
-    public void askForText(long chatId, Session s) {
+    public Reply askForText(long chatId, Session s) {
         s.setState(Session.State.WAITING_TEXT);
-        sender.send(chatId, ui.askText);
+        return new Reply(chatId, ui.askText);
     }
 
     /**
@@ -164,18 +176,19 @@ public class DialogFlow {
      *
      * @param chatId идентификатор чата
      * @param s      сессия пользователя
+     * @return ответ предыдущего шага
      */
-    public void goBack(long chatId, Session s) {
-        switch (s.getState()) {
+    public Reply goBack(long chatId, Session s) {
+        return switch (s.getState()) {
             case WAITING_TEXT -> {
                 s.setState(Session.State.CHOOSING_TARGET);
-                sender.send(chatId, ui.chooseTargetLang, ui.targetChoice());
+                yield new Reply(chatId, ui.chooseTargetLang, ui.targetChoice());
             }
             case CHOOSING_TARGET -> startSourceChoice(chatId, s);
             default -> {
                 s.reset();
-                sender.send(chatId, ui.backToMenu, ui.mainMenu());
+                yield new Reply(chatId, ui.backToMenu, ui.mainMenu());
             }
-        }
+        };
     }
 }

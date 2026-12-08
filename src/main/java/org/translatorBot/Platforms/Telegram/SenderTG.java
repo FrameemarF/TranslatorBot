@@ -78,11 +78,11 @@ public class SenderTG implements MessageSender {
     }
 
     @Override
-    public void sendDocument(long chatId, String fileName, Path content,
+    public void sendDocument(long chatId, String fileName, byte[] content,
                              String caption, AppKeyboard keyboard) {
         SendDocument.SendDocumentBuilder<?, ?> b = SendDocument.builder()
                 .chatId(String.valueOf(chatId))
-                .document(new InputFile(content.toFile(), fileName))
+                .document(new InputFile(new ByteArrayInputStream(content), fileName))
                 .caption(caption);
         if (keyboard != null) {
             b.replyMarkup(mapper.toTelegramKeyboard(keyboard));

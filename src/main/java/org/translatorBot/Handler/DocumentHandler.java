@@ -7,11 +7,11 @@ import org.translatorBot.History.Platform;
 import org.translatorBot.History.TranslationRecord;
 import org.translatorBot.Model.MessageType;
 import org.translatorBot.Model.UserMessage;
+import org.translatorBot.Platforms.FileDownloader;
 import org.translatorBot.Platforms.FileDownloadException;
-import org.translatorBot.Platforms.MessageSender;
-import org.translatorBot.Session.Session;
 import org.translatorBot.Service.Translation.TranslationException;
 import org.translatorBot.Service.Translation.TranslationService;
+import org.translatorBot.Session.Session;
 import org.translatorBot.Ui;
 
 import java.io.IOException;
@@ -31,25 +31,25 @@ public class DocumentHandler {
     /** Логгер обработчика. */
     private final Logger log = LoggerFactory.getLogger(getClass());
 
-    private final MessageSender sender;
+    private final FileDownloader downloader;
     private final TranslationService translator;
     private final Ui ui;
     private final HistoryService history;
     private final Platform platform;
-    private final VoiceReplySender voiceReply;
+    private final VoiceReplyPreparer voiceReply;
 
     /**
-     * @param sender     отправитель сообщений
+     * @param downloader загрузка входящих файлов
      * @param translator сервис перевода
      * @param ui         тексты интерфейса
      * @param history    история переводов
      * @param platform   платформа пользователя
      * @param voiceReply озвучивание перевода
      */
-    public DocumentHandler(MessageSender sender, TranslationService translator, Ui ui,
+    public DocumentHandler(FileDownloader downloader, TranslationService translator, Ui ui,
                            HistoryService history, Platform platform,
-                           VoiceReplySender voiceReply) {
-        this.sender = sender;
+                           VoiceReplyPreparer voiceReply) {
+        this.downloader = downloader;
         this.translator = translator;
         this.ui = ui;
         this.history = history;
@@ -58,53 +58,46 @@ public class DocumentHandler {
     }
 
     /**
-     * Обрабатывает файл: проверяет формат, скачивает, переводит и отправляет.
+     * Обрабатывает файл: проверяет формат, скачивает, переводит и возвращает ответ.
      *
      * @param message входящее сообщение с файлом
      * @param session сессия с выбранными языками
+     * @return ответ с переведённым файлом
      */
-    public void handle(UserMessage message, Session session) {
+    public Reply handle(UserMessage message, Session session) {
         long chatId = message.chatId();
         String name = message.fileName();
         Long size = message.fileSize();
 
         if (name == null || !name.toLowerCase().endsWith(".txt")) {
-            sender.send(chatId, ui.fileNotTxt);
-            return;
+            return new Reply(chatId, ui.fileNotTxt);
         }
         if (size != null && size > MAX_FILE_BYTES) {
-            sender.send(chatId, ui.fileTooBig);
-            return;
+            return new Reply(chatId, ui.fileTooBig);
         }
         if (size != null && size == 0) {
-            sender.send(chatId, ui.fileEmpty);
-            return;
+            return new Reply(chatId, ui.fileEmpty);
         }
 
         Path downloaded = null;
-        Path translated = null;
         try {
-            downloaded = sender.download(message.fileId());
+            downloaded = downloader.download(message.fileId());
             String text = Files.readString(downloaded, StandardCharsets.UTF_8)
                     .replace("\uFEFF", "")
                     .strip();
 
             if (text.isEmpty()) {
-                sender.send(chatId, ui.fileEmpty);
-                return;
+                return new Reply(chatId, ui.fileEmpty);
             }
             if (text.length() > TranslationService.MAX_TEXT_LENGTH) {
-                sender.send(chatId, ui.tooLong);
-                return;
+                return new Reply(chatId, ui.tooLong);
             }
 
             String result = translator.translate(text, session.getSource(), session.getTarget());
             String base = name.substring(0, name.length() - 4);
-            translated = Files.createTempFile("translatorbot-", ".txt");
-            Files.writeString(translated, result, StandardCharsets.UTF_8);
 
             List<byte[]> voice = voiceReply.prepare(message.accountId(), result, session.getTarget());
-            boolean saved = history.save(platform, message.accountId(), record(message, session, text, result));
+            boolean saved = history.save(platform, message.accountId(), record(session, message, text, result));
             String caption = ui.fileReady;
             if (!saved) {
                 caption += "\n" + ui.historySaveFailed;
@@ -112,31 +105,30 @@ public class DocumentHandler {
             if (voice != null && voice.isEmpty()) {
                 caption += "\n" + ui.ttsFailed;
             }
-            sender.sendDocument(chatId, base + "_translated.txt", translated,
-                    caption, ui.afterTranslation());
-            voiceReply.send(chatId, voice);
+            return new Reply(chatId, caption, ui.afterTranslation())
+                    .withDocument(base + "_translated.txt", result.getBytes(StandardCharsets.UTF_8))
+                    .withVoices(voice);
         } catch (FileDownloadException | IOException e) {
             log.error("File read failed for chat {}", chatId, e);
-            sender.send(chatId, ui.fileReadErr);
+            return new Reply(chatId, ui.fileReadErr);
         } catch (TranslationException e) {
             log.error("Translation failed for chat {}", chatId, e);
-            sender.send(chatId, ui.translateErr);
+            return new Reply(chatId, ui.translateErr);
         } finally {
             deleteQuietly(downloaded);
-            deleteQuietly(translated);
         }
     }
 
     /**
      * Создаёт запись истории.
      *
-     * @param message    сообщение
      * @param session    сессия
+     * @param message    сообщение
      * @param sourceText исходный текст
      * @param translated перевод
      * @return запись истории
      */
-    private TranslationRecord record(UserMessage message, Session session,
+    private TranslationRecord record(Session session, UserMessage message,
                                      String sourceText, String translated) {
         return new TranslationRecord(MessageType.DOCUMENT, session.getSource(), session.getTarget(),
                 sourceText, translated, message.fileName(), Instant.now());

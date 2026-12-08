@@ -6,9 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.translatorBot.History.FakeHistoryService;
 import org.translatorBot.History.Platform;
 import org.translatorBot.Language;
-import org.translatorBot.Model.AppKeyboard;
 import org.translatorBot.Model.UserCallback;
-import org.translatorBot.Platforms.MessageSender;
 import org.translatorBot.Session.InMemorySessionStore;
 import org.translatorBot.Session.Session;
 import org.translatorBot.Session.SessionStore;
@@ -16,17 +14,14 @@ import org.translatorBot.Ui;
 import org.translatorBot.User.FakeUserService;
 import org.translatorBot.User.ResponseMode;
 
-import java.nio.file.Path;
-
 /**
  * Модульные тесты для {@link CallbackHandler}.
  */
 class CallbackHandlerTest {
 
     private final long chatId = 100L;
-    private final String callbackId = "cb-123";
 
-    private FakeSender sender;
+    private Ui ui;
     private SessionStore sessions;
     private Session session;
     private FakeDialogFlow flow;
@@ -39,7 +34,7 @@ class CallbackHandlerTest {
 
     @BeforeEach
     void setUp() {
-        sender = new FakeSender();
+        ui = new Ui();
         sessions = new InMemorySessionStore();
         session = sessions.get(chatId);
         flow = new FakeDialogFlow();
@@ -49,20 +44,13 @@ class CallbackHandlerTest {
         stats = new FakeStatsHandler();
         users = new FakeUserService();
         HistoryHandler historyHandler = new HistoryHandler(
-                sender, history, users, new Ui(), Platform.TELEGRAM);
-        handler = new CallbackHandler(sender, sessions, flow, historyHandler,
-                profile, settings, stats, users, Platform.TELEGRAM);
+                history, users, ui, Platform.TELEGRAM);
+        handler = new CallbackHandler(sessions, flow, historyHandler,
+                profile, settings, stats, users, Platform.TELEGRAM, ui);
     }
 
     private UserCallback createCallback(String data) {
-        return new UserCallback(chatId, callbackId, data);
-    }
-
-    @Test
-    void shouldAlwaysAckCallback() {
-        handler.handle(createCallback("TRANSLATE"));
-        Assertions.assertEquals(1, sender.ackCalls);
-        Assertions.assertEquals(callbackId, sender.lastAckId);
+        return new UserCallback(chatId, "cb-123", data);
     }
 
     @Test
@@ -188,7 +176,7 @@ class CallbackHandlerTest {
     /** Кнопка выбора языка-цели сохраняет настройку. */
     @Test
     void targetSettingSavesLanguage() {
-        handler.handle(createCallback(Ui.SET_TARGET_PREFIX + "DE"));
+        handler.handle(createCallback(ui.setTargetPrefix + "DE"));
 
         Assertions.assertEquals(1, settings.targetCalls);
         Assertions.assertEquals(Language.DE, settings.lastTarget);
@@ -197,7 +185,7 @@ class CallbackHandlerTest {
     /** Кнопка «Не задан» сбрасывает язык-цель. */
     @Test
     void noneTargetResetsLanguage() {
-        handler.handle(createCallback(Ui.SET_TARGET_NONE));
+        handler.handle(createCallback(ui.setTargetNone));
 
         Assertions.assertEquals(1, settings.targetCalls);
         Assertions.assertNull(settings.lastTarget);
@@ -206,22 +194,10 @@ class CallbackHandlerTest {
     /** Кнопка режима ответа сохраняет режим. */
     @Test
     void modeSettingSavesMode() {
-        handler.handle(createCallback(Ui.SET_MODE_VOICE));
+        handler.handle(createCallback(ui.setModeVoice));
 
         Assertions.assertEquals(1, settings.modeCalls);
         Assertions.assertEquals(ResponseMode.TEXT_AND_VOICE, settings.lastMode);
-    }
-
-    private static class FakeSender implements MessageSender {
-        int ackCalls;
-        String lastAckId;
-
-        @Override public void ackCallback(String callbackId) { ackCalls++; lastAckId = callbackId; }
-        @Override public void send(long chatId, String text) {}
-        @Override public void send(long chatId, String text, AppKeyboard keyboard) {}
-        @Override public Path download(String fileId) { return null; }
-        @Override public void sendDocument(long chatId, String fileName, Path content, String caption, AppKeyboard keyboard) {}
-        @Override public void sendVoice(long chatId, byte[] audio, String fileName) {}
     }
 
     private static class FakeDialogFlow extends DialogFlow {
@@ -238,27 +214,27 @@ class CallbackHandlerTest {
         Session lastSession;
 
         FakeDialogFlow() {
-            super(null, null);
+            super(null);
         }
 
-        @Override public void startSourceChoice(long chatId, Session s) { startSourceChoiceCalls++; lastSession = s; }
-        @Override public void startTranslation(long chatId, Session s, Language target) { startTranslationCalls++; lastSession = s; }
-        @Override public void showHelp(long chatId) { showHelpCalls++; }
-        @Override public void askForText(long chatId, Session s) { askForTextCalls++; lastSession = s; }
-        @Override public void showMenu(long chatId, Session s) { showMenuCalls++; lastSession = s; }
-        @Override public void pickSource(long chatId, Session s, Language source) { pickSourceCalls++; lastLanguage = source; lastSession = s; }
-        @Override public void pickTarget(long chatId, Session s, Language target) { pickTargetCalls++; lastLanguage = target; lastSession = s; }
-        @Override public void showUnknown(long chatId) { showUnknownCalls++; }
+        @Override public Reply startSourceChoice(long chatId, Session s) { startSourceChoiceCalls++; lastSession = s; return new Reply(chatId, ""); }
+        @Override public Reply startTranslation(long chatId, Session s, Language target) { startTranslationCalls++; lastSession = s; return new Reply(chatId, ""); }
+        @Override public Reply showHelp(long chatId) { showHelpCalls++; return new Reply(chatId, ""); }
+        @Override public Reply askForText(long chatId, Session s) { askForTextCalls++; lastSession = s; return new Reply(chatId, ""); }
+        @Override public Reply showMenu(long chatId, Session s) { showMenuCalls++; lastSession = s; return new Reply(chatId, ""); }
+        @Override public Reply pickSource(long chatId, Session s, Language source) { pickSourceCalls++; lastLanguage = source; lastSession = s; return new Reply(chatId, ""); }
+        @Override public Reply pickTarget(long chatId, Session s, Language target) { pickTargetCalls++; lastLanguage = target; lastSession = s; return new Reply(chatId, ""); }
+        @Override public Reply showUnknown(long chatId) { showUnknownCalls++; return new Reply(chatId, ""); }
     }
 
     private static class FakeProfileHandler extends ProfileHandler {
         int showCalls;
 
         FakeProfileHandler() {
-            super(null, null, null, null, null);
+            super(null, null, null, null);
         }
 
-        @Override public void show(long chatId, long accountId) { showCalls++; }
+        @Override public Reply show(long chatId, long accountId) { showCalls++; return new Reply(chatId, ""); }
     }
 
     private static class FakeSettingsHandler extends SettingsHandler {
@@ -268,17 +244,19 @@ class CallbackHandlerTest {
         ResponseMode lastMode;
 
         FakeSettingsHandler() {
-            super(null, null, null, null);
+            super(null, null, null);
         }
 
-        @Override public void selectTarget(long chatId, long accountId, Language target) {
+        @Override public Reply selectTarget(long chatId, long accountId, Language target) {
             targetCalls++;
             lastTarget = target;
+            return new Reply(chatId, "");
         }
 
-        @Override public void selectMode(long chatId, long accountId, ResponseMode mode) {
+        @Override public Reply selectMode(long chatId, long accountId, ResponseMode mode) {
             modeCalls++;
             lastMode = mode;
+            return new Reply(chatId, "");
         }
     }
 
@@ -286,9 +264,9 @@ class CallbackHandlerTest {
         int showCalls;
 
         FakeStatsHandler() {
-            super(null, null, null);
+            super(null, null);
         }
 
-        @Override public void show(long chatId) { showCalls++; }
+        @Override public Reply show(long chatId) { showCalls++; return new Reply(chatId, ""); }
     }
 }

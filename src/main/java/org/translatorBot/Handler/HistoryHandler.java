@@ -5,7 +5,6 @@ import org.slf4j.LoggerFactory;
 import org.translatorBot.History.HistoryService;
 import org.translatorBot.History.Platform;
 import org.translatorBot.History.TranslationRecord;
-import org.translatorBot.Platforms.MessageSender;
 import org.translatorBot.Ui;
 import org.translatorBot.User.UserService;
 
@@ -25,23 +24,19 @@ public class HistoryHandler {
     static final int HISTORY_LIMIT = 10;
 
     private final Logger log = LoggerFactory.getLogger(getClass());
-
-    private final MessageSender sender;
     private final HistoryService history;
     private final UserService users;
     private final Ui ui;
     private final Platform platform;
 
     /**
-     * @param sender   отправитель сообщений
      * @param history  история переводов
      * @param users    профили пользователей (часовой пояс)
      * @param ui       тексты интерфейса
      * @param platform платформа пользователя
      */
-    public HistoryHandler(MessageSender sender, HistoryService history,
-                          UserService users, Ui ui, Platform platform) {
-        this.sender = sender;
+    public HistoryHandler(HistoryService history, UserService users,
+                          Ui ui, Platform platform) {
         this.history = history;
         this.users = users;
         this.ui = ui;
@@ -49,34 +44,23 @@ public class HistoryHandler {
     }
 
     /**
-     * Отправляет первую страницу истории.
+     * Создаёт ответ с первой страницей истории.
      *
      * @param chatId    идентификатор чата
      * @param accountId идентификатор аккаунта
+     * @return ответ с историей
      */
-    public void show(long chatId, long accountId) {
+    public Reply show(long chatId, long accountId) {
         Optional<Long> anchor = history.latestId(platform, accountId);
         if (anchor.isEmpty()) {
             log.error("Failed to load history for {}:{}", platform, accountId);
-            sender.send(chatId, ui.historyUnavailable);
-            return;
+            return new Reply(chatId, ui.historyUnavailable);
         }
-        showPage(chatId, accountId, 0, anchor.get());
+        return showPage(chatId, accountId, 0, anchor.get());
     }
 
     /**
-     * Отправляет страницу истории без фиксированной верхней границы.
-     *
-     * @param chatId    идентификатор чата
-     * @param accountId идентификатор аккаунта
-     * @param page      номер страницы (0 — самая новая)
-     */
-    public void showPage(long chatId, long accountId, int page) {
-        showPage(chatId, accountId, page, Long.MAX_VALUE);
-    }
-
-    /**
-     * Отправляет выбранную страницу истории.
+     * Создаёт ответ с выбранной страницей истории.
      * <p>
      * Запрашивается на одну запись больше размера страницы, чтобы узнать,
      * есть ли ещё более старые переводы. Все страницы ограничены одним
@@ -87,16 +71,16 @@ public class HistoryHandler {
      * @param accountId идентификатор аккаунта
      * @param page      номер страницы (0 — самая новая)
      * @param anchorId  верхняя граница снимка истории
+     * @return ответ со страницей истории
      */
-    public void showPage(long chatId, long accountId, int page, long anchorId) {
+    public Reply showPage(long chatId, long accountId, int page, long anchorId) {
         int safePage = Math.max(page, 0);
         Optional<List<TranslationRecord>> loaded = history.recent(
                 platform, accountId, HISTORY_LIMIT + 1,
                 safePage * HISTORY_LIMIT, anchorId);
         if (loaded.isEmpty()) {
             log.error("Failed to load history for {}:{}", platform, accountId);
-            sender.send(chatId, ui.historyUnavailable);
-            return;
+            return new Reply(chatId, ui.historyUnavailable);
         }
         List<TranslationRecord> records = loaded.get();
         boolean hasOlder = records.size() > HISTORY_LIMIT;
@@ -104,26 +88,25 @@ public class HistoryHandler {
             records = records.subList(0, HISTORY_LIMIT);
         }
         if (records.isEmpty()) {
-            sender.send(chatId, ui.historyEmpty, ui.emptyHistoryMenu());
-            return;
+            return new Reply(chatId, ui.historyEmpty, ui.emptyHistoryMenu());
         }
-        sender.send(chatId, format(records, safePage, zone(accountId)),
+        return new Reply(chatId, format(records, safePage, zone(accountId)),
                 ui.historyMenu(safePage, safePage > 0, hasOlder, anchorId));
     }
 
     /**
-     * Удаляет историю пользователя и подтверждает действие.
+     * Удаляет историю пользователя.
      *
      * @param chatId    идентификатор чата
      * @param accountId идентификатор аккаунта
+     * @return ответ с подтверждением
      */
-    public void clear(long chatId, long accountId) {
+    public Reply clear(long chatId, long accountId) {
         if (history.clear(platform, accountId)) {
-            sender.send(chatId, ui.historyCleared, ui.mainMenu());
-        } else {
-            log.error("Failed to clear history for {}:{}", platform, accountId);
-            sender.send(chatId, ui.historyUnavailable);
+            return new Reply(chatId, ui.historyCleared, ui.mainMenu());
         }
+        log.error("Failed to clear history for {}:{}", platform, accountId);
+        return new Reply(chatId, ui.historyUnavailable);
     }
 
     /**

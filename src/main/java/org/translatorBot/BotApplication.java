@@ -16,7 +16,7 @@ import org.translatorBot.Handler.SettingsHandler;
 import org.translatorBot.Handler.StatsHandler;
 import org.translatorBot.Handler.TextHandler;
 import org.translatorBot.Handler.VoiceHandler;
-import org.translatorBot.Handler.VoiceReplySender;
+import org.translatorBot.Handler.VoiceReplyPreparer;
 import org.translatorBot.History.HistoryService;
 import org.translatorBot.History.JdbcHistoryService;
 import org.translatorBot.History.Platform;
@@ -146,21 +146,21 @@ public class BotApplication {
      */
     private Router buildRouter(MessageSender sender, Platform platform) {
         SessionStore sessions = new InMemorySessionStore();
-        VoiceReplySender voiceReply = new VoiceReplySender(sender, tts, users, platform);
+        VoiceReplyPreparer voiceReply = new VoiceReplyPreparer(tts, users, platform);
 
-        DialogFlow flow = new DialogFlow(sender, ui);
-        HistoryHandler historyHandler = new HistoryHandler(sender, history, users, ui, platform);
-        ProfileHandler profileHandler = new ProfileHandler(sender, users, statistics, ui, platform);
-        SettingsHandler settingsHandler = new SettingsHandler(sender, users, ui, platform);
-        StatsHandler statsHandler = new StatsHandler(sender, statistics, ui);
+        DialogFlow flow = new DialogFlow(ui);
+        HistoryHandler historyHandler = new HistoryHandler(history, users, ui, platform);
+        ProfileHandler profileHandler = new ProfileHandler(users, statistics, ui, platform);
+        SettingsHandler settingsHandler = new SettingsHandler(users, ui, platform);
+        StatsHandler statsHandler = new StatsHandler(statistics, ui);
 
         CommandHandler commands = new CommandHandler(flow, historyHandler, profileHandler,
                 settingsHandler, statsHandler, users, platform);
-        CallbackHandler callbacks = new CallbackHandler(sender, sessions, flow, historyHandler,
-                profileHandler, settingsHandler, statsHandler, users, platform);
+        CallbackHandler callbacks = new CallbackHandler(sessions, flow, historyHandler,
+                profileHandler, settingsHandler, statsHandler, users, platform, ui);
 
-        return new Router(sessions, commands, callbacks, flow,
-                new TextHandler(sender, translator, ui, history, platform, voiceReply),
+        return new Router(sender, sessions, commands, callbacks, flow,
+                new TextHandler(translator, ui, history, platform, voiceReply),
                 new DocumentHandler(sender, translator, ui, history, platform, voiceReply),
                 new VoiceHandler(sender, speech, translator, ui, history, platform, voiceReply),
                 platform, users);

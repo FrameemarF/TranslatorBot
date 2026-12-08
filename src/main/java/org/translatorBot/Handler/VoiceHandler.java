@@ -8,14 +8,14 @@ import org.translatorBot.History.TranslationRecord;
 import org.translatorBot.Language;
 import org.translatorBot.Model.MessageType;
 import org.translatorBot.Model.UserMessage;
+import org.translatorBot.Platforms.FileDownloader;
 import org.translatorBot.Platforms.FileDownloadException;
-import org.translatorBot.Platforms.MessageSender;
-import org.translatorBot.Session.Session;
 import org.translatorBot.Service.Speech.SpeechRecognitionException;
 import org.translatorBot.Service.Speech.SpeechRecognitionService;
 import org.translatorBot.Service.Speech.SpeechUnrecognizedException;
 import org.translatorBot.Service.Translation.TranslationException;
 import org.translatorBot.Service.Translation.TranslationService;
+import org.translatorBot.Session.Session;
 import org.translatorBot.Ui;
 
 import java.io.IOException;
@@ -35,16 +35,16 @@ public class VoiceHandler {
     /** Логгер обработчика. */
     private final Logger log = LoggerFactory.getLogger(getClass());
 
-    private final MessageSender sender;
+    private final FileDownloader downloader;
     private final SpeechRecognitionService speech;
     private final TranslationService translator;
     private final Ui ui;
     private final HistoryService history;
     private final Platform platform;
-    private final VoiceReplySender voiceReply;
+    private final VoiceReplyPreparer voiceReply;
 
     /**
-     * @param sender     отправитель сообщений
+     * @param downloader загрузка входящих файлов
      * @param speech     сервис распознавания речи
      * @param translator сервис перевода
      * @param ui         тексты интерфейса
@@ -52,10 +52,10 @@ public class VoiceHandler {
      * @param platform   платформа пользователя
      * @param voiceReply озвучивание перевода
      */
-    public VoiceHandler(MessageSender sender, SpeechRecognitionService speech,
+    public VoiceHandler(FileDownloader downloader, SpeechRecognitionService speech,
                         TranslationService translator, Ui ui, HistoryService history,
-                        Platform platform, VoiceReplySender voiceReply) {
-        this.sender = sender;
+                        Platform platform, VoiceReplyPreparer voiceReply) {
+        this.downloader = downloader;
         this.speech = speech;
         this.translator = translator;
         this.ui = ui;
@@ -69,85 +69,63 @@ public class VoiceHandler {
      *
      * @param message входящее сообщение
      * @param session сессия с выбранными языками
+     * @return ответ с переводом
      */
-    public void handle(UserMessage message, Session session) {
+    public Reply handle(UserMessage message, Session session) {
         long chatId = message.chatId();
         Integer duration = message.voiceDuration();
 
         if (duration != null && duration > MAX_DURATION_SECONDS) {
-            sender.send(chatId, ui.voiceTooLong);
-            return;
+            return new Reply(chatId, ui.voiceTooLong);
         }
         if (duration == null || duration == 0) {
-            sender.send(chatId, ui.speechUnrecognized);
-            return;
+            return new Reply(chatId, ui.speechUnrecognized);
         }
 
-        Optional<String> recognized = recognize(chatId, message.fileId(), session);
-        if (recognized.isEmpty()) {
-            return;
+        String recognized;
+        Path audio = null;
+        try {
+            audio = downloader.download(message.fileId());
+            byte[] bytes = Files.readAllBytes(audio);
+            recognized = speech.recognize(bytes, "voice.ogg", session.getSource());
+            if (recognized == null || recognized.trim().isBlank()) {
+                return new Reply(chatId, ui.speechUnrecognized);
+            }
+        } catch (SpeechUnrecognizedException e) {
+            return new Reply(chatId, ui.speechUnrecognized);
+        } catch (SpeechRecognitionException e) {
+            log.error("Speech recognition failed for chat {}", chatId, e);
+            return new Reply(chatId, ui.speechUnavailable);
+        } catch (FileDownloadException | IOException e) {
+            log.error("Voice download failed for chat {}", chatId, e);
+            return new Reply(chatId, ui.speechUnavailable);
+        } finally {
+            deleteQuietly(audio);
         }
 
         try {
-            Optional<Language> detected = translator.detect(recognized.get());
+            Optional<Language> detected = translator.detect(recognized);
             if (detected.isPresent() && detected.get() != session.getSource()) {
-                sender.send(chatId, mismatch(detected.get(), session.getSource()));
-                return;
+                return new Reply(chatId, mismatch(detected.get(), session.getSource()));
             }
 
-            String result = translator.translate(recognized.get(),
+            String result = translator.translate(recognized,
                     session.getSource(), session.getTarget());
             List<byte[]> voice = voiceReply.prepare(message.accountId(), result, session.getTarget());
             boolean saved = history.save(platform, message.accountId(),
-                    record(message, session, recognized.get(), result));
+                    record(session, recognized, result));
 
-            String reply = ui.recognized(recognized.get()) + "\n" + ui.translation(result);
+            String reply = ui.recognized(recognized) + "\n" + ui.translation(result);
             if (!saved) {
                 reply += "\n" + ui.historySaveFailed;
             }
             if (voice != null && voice.isEmpty()) {
                 reply += "\n" + ui.ttsFailed;
             }
-            sender.send(chatId, reply, ui.afterTranslation());
-            voiceReply.send(chatId, voice);
+            return new Reply(chatId, reply, ui.afterTranslation()).withVoices(voice);
         } catch (TranslationException e) {
             log.error("Translation failed for chat {}", chatId, e);
-            sender.send(chatId, ui.translateErr);
-        }
-    }
-
-    /**
-     * Скачивает и распознаёт голосовое сообщение.
-     *
-     * @param chatId  идентификатор чата
-     * @param fileId  идентификатор файла
-     * @param session сессия с языком-источником
-     * @return распознанный текст или пустой {@link Optional}
-     */
-    private Optional<String> recognize(long chatId, String fileId, Session session) {
-        Path audio = null;
-        try {
-            audio = sender.download(fileId);
-            byte[] bytes = Files.readAllBytes(audio);
-            String recognized = speech.recognize(bytes, "voice.ogg", session.getSource());
-            if (recognized == null || recognized.trim().isBlank()) {
-                sender.send(chatId, ui.speechUnrecognized);
-                return Optional.empty();
-            }
-            return Optional.of(recognized);
-        } catch (SpeechUnrecognizedException e) {
-            sender.send(chatId, ui.speechUnrecognized);
-            return Optional.empty();
-        } catch (SpeechRecognitionException e) {
-            log.error("Speech recognition failed for chat {}", chatId, e);
-            sender.send(chatId, ui.speechUnavailable);
-            return Optional.empty();
-        } catch (FileDownloadException | IOException e) {
-            log.error("Voice download failed for chat {}", chatId, e);
-            sender.send(chatId, ui.speechUnavailable);
-            return Optional.empty();
-        } finally {
-            deleteQuietly(audio);
+            return new Reply(chatId, ui.translateErr);
         }
     }
 
@@ -167,14 +145,12 @@ public class VoiceHandler {
     /**
      * Создаёт запись истории.
      *
-     * @param message    сообщение
      * @param session    сессия
      * @param sourceText распознанный текст
      * @param translated перевод
      * @return запись истории
      */
-    private TranslationRecord record(UserMessage message, Session session,
-                                     String sourceText, String translated) {
+    private TranslationRecord record(Session session, String sourceText, String translated) {
         return new TranslationRecord(MessageType.VOICE, session.getSource(), session.getTarget(),
                 sourceText, translated, null, Instant.now());
     }
