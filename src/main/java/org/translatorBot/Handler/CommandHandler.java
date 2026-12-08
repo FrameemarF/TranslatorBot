@@ -4,7 +4,7 @@ import org.translatorBot.History.Platform;
 import org.translatorBot.Language;
 import org.translatorBot.Session.Session;
 import org.translatorBot.User.UserProfile;
-import org.translatorBot.User.UserService;
+import org.translatorBot.User.UserRepository;
 
 /**
  * Обработчик команд пользователя.
@@ -24,7 +24,7 @@ public class CommandHandler {
     /** Статистика. */
     private final StatsHandler stats;
     /** Профили (для языка-цели по умолчанию). */
-    private final UserService users;
+    private final UserRepository users;
     /** Платформа пользователя. */
     private final Platform platform;
 
@@ -39,7 +39,7 @@ public class CommandHandler {
      */
     public CommandHandler(DialogFlow flow, HistoryHandler history, ProfileHandler profile,
                           SettingsHandler settings, StatsHandler stats,
-                          UserService users, Platform platform) {
+                          UserRepository users, Platform platform) {
         this.flow = flow;
         this.history = history;
         this.profile = profile;

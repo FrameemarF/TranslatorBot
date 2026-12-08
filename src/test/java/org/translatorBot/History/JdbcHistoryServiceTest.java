@@ -31,21 +31,25 @@ class JdbcHistoryServiceTest {
 
     /** JDBC-адрес тестовой базы. */
     private String jdbcUrl;
+    /** Пул соединений тестовой базы. */
+    private JdbcDatabase database;
     /** Проверяемый сервис истории. */
     private JdbcHistoryService history;
 
-    /** Создаёт отдельную in-memory базу для каждого теста. */
+    /** Создаёт отдельную in-memory базу для каждого теста и применяет миграции. */
     @BeforeEach
-    void setUp() {
+    void setUp() throws SQLException {
         jdbcUrl = "jdbc:h2:mem:history-" + System.nanoTime()
                 + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1";
-        JdbcDatabase database = new JdbcDatabase(new DatabaseConfig(jdbcUrl, "sa", ""));
+        database = new JdbcDatabase(new DatabaseConfig(jdbcUrl, "sa", ""));
+        database.migrate();
         history = new JdbcHistoryService(database);
     }
 
     /** Полностью удаляет тестовую базу, а не только закрывает соединение. */
     @AfterEach
     void tearDown() throws SQLException {
+        database.close();
         try (Connection connection = DriverManager.getConnection(jdbcUrl, "sa", "");
              Statement statement = connection.createStatement()) {
             statement.execute("DROP ALL OBJECTS");
@@ -89,9 +93,8 @@ class JdbcHistoryServiceTest {
         save("two", "dos", "2026-01-01T10:01:00Z");
         save("three", "tres", "2026-01-01T10:02:00Z");
 
-        List<TranslationRecord> records = history
-                .recent(platform, accountId, 1, 1)
-                .orElseThrow();
+        List<TranslationRecord> records = history.recent(
+                platform, accountId, 1, 1, Long.MAX_VALUE);
 
         Assertions.assertEquals(1, records.size());
         Assertions.assertEquals("two", records.get(0).sourceText());
@@ -102,8 +105,8 @@ class JdbcHistoryServiceTest {
     void recentReturnsEmptyWhenOffsetIsTooLarge() {
         save("one", "uno", "2026-01-01T10:00:00Z");
 
-        Assertions.assertTrue(history.recent(platform, accountId, 10, 10)
-                .orElseThrow().isEmpty());
+        Assertions.assertTrue(history
+                .recent(platform, accountId, 10, 10, Long.MAX_VALUE).isEmpty());
     }
 
     /** Граница снимка не пропускает записи, добавленные после открытия истории. */
@@ -116,8 +119,7 @@ class JdbcHistoryServiceTest {
 
         save("four", "cuatro", "2026-01-01T10:03:00Z");
         List<TranslationRecord> records = history
-                .recent(platform, accountId, 10, 0, anchorId)
-                .orElseThrow();
+                .recent(platform, accountId, 10, 0, anchorId);
 
         Assertions.assertEquals(3, records.size());
         Assertions.assertEquals("three", records.get(0).sourceText());
@@ -167,8 +169,8 @@ class JdbcHistoryServiceTest {
         history.save(platform, otherAccount, record("two", "dos", "2026-01-01T10:01:00Z"));
 
         Assertions.assertEquals(1, recent(10).size());
-        Assertions.assertEquals(1, history.recent(platform, otherAccount, 10)
-                .orElseThrow().size());
+        Assertions.assertEquals(1, history
+                .recent(platform, otherAccount, 10, 0, Long.MAX_VALUE).size());
     }
 
     /** История разных платформ хранится раздельно. */
@@ -177,8 +179,8 @@ class JdbcHistoryServiceTest {
         save("one", "uno", "2026-01-01T10:00:00Z");
 
         Assertions.assertEquals(1, recent(10).size());
-        Assertions.assertTrue(history.recent(Platform.DISCORD, accountId, 10)
-                .orElseThrow().isEmpty());
+        Assertions.assertTrue(history
+                .recent(Platform.DISCORD, accountId, 10, 0, Long.MAX_VALUE).isEmpty());
     }
 
     /** Очистка удаляет историю только выбранного аккаунта. */
@@ -191,8 +193,8 @@ class JdbcHistoryServiceTest {
         Assertions.assertTrue(history.clear(platform, accountId));
 
         Assertions.assertTrue(recent(10).isEmpty());
-        Assertions.assertEquals(1, history.recent(platform, otherAccount, 10)
-                .orElseThrow().size());
+        Assertions.assertEquals(1, history
+                .recent(platform, otherAccount, 10, 0, Long.MAX_VALUE).size());
     }
 
     /** Сохраняет перевод текущего тестового аккаунта. */
@@ -202,7 +204,7 @@ class JdbcHistoryServiceTest {
 
     /** Возвращает последние переводы текущего тестового аккаунта. */
     private List<TranslationRecord> recent(int limit) {
-        return history.recent(platform, accountId, limit).orElseThrow();
+        return history.recent(platform, accountId, limit, 0, Long.MAX_VALUE);
     }
 
     /**

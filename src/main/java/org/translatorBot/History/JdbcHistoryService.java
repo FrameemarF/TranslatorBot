@@ -20,7 +20,7 @@ import java.util.Optional;
 /**
  * Хранилище истории переводов на JDBC.
  * <p>
- * Каждый вызов открывает собственное соединение, поэтому сервис безопасно
+ * Соединения берутся из пула {@link JdbcDatabase}, поэтому сервис безопасно
  * использовать из потоков Telegram и Discord. Объект общий для всех платформ:
  * платформа передаётся параметром и входит в ключ выборки.
  */
@@ -61,10 +61,10 @@ public class JdbcHistoryService implements HistoryService {
     /** {@inheritDoc} */
     @Override
     public boolean save(Platform platform, long accountId, TranslationRecord record) {
+        Connection connection = null;
         try {
-            database.migrate();
-            try (Connection connection = database.open();
-                 PreparedStatement statement = connection.prepareStatement(INSERT)) {
+            connection = database.open();
+            try (PreparedStatement statement = connection.prepareStatement(INSERT)) {
                 statement.setString(1, platform.name());
                 statement.setLong(2, accountId);
                 statement.setString(3, record.materialType().name());
@@ -80,16 +80,18 @@ public class JdbcHistoryService implements HistoryService {
         } catch (SQLException e) {
             log.error("Failed to save translation for {}:{}", platform, accountId, e);
             return false;
+        } finally {
+            database.release(connection);
         }
     }
 
     /** {@inheritDoc} */
     @Override
     public Optional<Long> latestId(Platform platform, long accountId) {
+        Connection connection = null;
         try {
-            database.migrate();
-            try (Connection connection = database.open();
-                 PreparedStatement statement = connection.prepareStatement(SELECT_LATEST_ID)) {
+            connection = database.open();
+            try (PreparedStatement statement = connection.prepareStatement(SELECT_LATEST_ID)) {
                 statement.setString(1, platform.name());
                 statement.setLong(2, accountId);
                 try (ResultSet result = statement.executeQuery()) {
@@ -99,18 +101,20 @@ public class JdbcHistoryService implements HistoryService {
         } catch (SQLException e) {
             log.error("Failed to read latest history id for {}:{}", platform, accountId, e);
             return Optional.empty();
+        } finally {
+            database.release(connection);
         }
     }
 
     /** {@inheritDoc} */
     @Override
-    public Optional<List<TranslationRecord>> recent(Platform platform, long accountId,
-                                                    int limit, int offset, long maxId) {
+    public List<TranslationRecord> recent(Platform platform, long accountId,
+                                          int limit, int offset, long maxId) {
+        Connection connection = null;
         try {
-            database.migrate();
+            connection = database.open();
             List<TranslationRecord> records = new ArrayList<>();
-            try (Connection connection = database.open();
-                 PreparedStatement statement = connection.prepareStatement(SELECT_RECENT)) {
+            try (PreparedStatement statement = connection.prepareStatement(SELECT_RECENT)) {
                 statement.setString(1, platform.name());
                 statement.setLong(2, accountId);
                 statement.setLong(3, maxId);
@@ -122,20 +126,22 @@ public class JdbcHistoryService implements HistoryService {
                     }
                 }
             }
-            return Optional.of(records);
+            return records;
         } catch (SQLException e) {
             log.error("Failed to read history for {}:{}", platform, accountId, e);
-            return Optional.empty();
+            return List.of();
+        } finally {
+            database.release(connection);
         }
     }
 
     /** {@inheritDoc} */
     @Override
     public boolean clear(Platform platform, long accountId) {
+        Connection connection = null;
         try {
-            database.migrate();
-            try (Connection connection = database.open();
-                 PreparedStatement statement = connection.prepareStatement(DELETE_ALL)) {
+            connection = database.open();
+            try (PreparedStatement statement = connection.prepareStatement(DELETE_ALL)) {
                 statement.setString(1, platform.name());
                 statement.setLong(2, accountId);
                 statement.executeUpdate();
@@ -144,6 +150,8 @@ public class JdbcHistoryService implements HistoryService {
         } catch (SQLException e) {
             log.error("Failed to clear history for {}:{}", platform, accountId, e);
             return false;
+        } finally {
+            database.release(connection);
         }
     }
 

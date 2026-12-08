@@ -8,7 +8,7 @@ import org.translatorBot.History.Platform;
 import org.translatorBot.Language;
 import org.translatorBot.Session.Session;
 import org.translatorBot.Ui;
-import org.translatorBot.User.FakeUserService;
+import org.translatorBot.User.FakeUserRepository;
 import org.translatorBot.User.ResponseMode;
 import org.translatorBot.User.UserProfile;
 
@@ -31,7 +31,7 @@ class CommandHandlerTest {
     private FakeProfileHandler profile;
     private FakeSettingsHandler settings;
     private FakeStatsHandler stats;
-    private FakeUserService users;
+    private FakeUserRepository users;
     private Session session;
     private CommandHandler handler;
 
@@ -43,7 +43,7 @@ class CommandHandlerTest {
         profile = new FakeProfileHandler();
         settings = new FakeSettingsHandler();
         stats = new FakeStatsHandler();
-        users = new FakeUserService();
+        users = new FakeUserRepository();
         Ui ui = new Ui();
         HistoryHandler historyHandler = new HistoryHandler(
                 history, users, ui, Platform.TELEGRAM);

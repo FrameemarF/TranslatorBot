@@ -12,7 +12,7 @@ import org.translatorBot.Platforms.MessageSender;
 import org.translatorBot.Session.InMemorySessionStore;
 import org.translatorBot.Session.Session;
 import org.translatorBot.Session.SessionStore;
-import org.translatorBot.User.FakeUserService;
+import org.translatorBot.User.FakeUserRepository;
 
 import java.nio.file.Path;
 
@@ -34,7 +34,7 @@ class RouterTest {
     private FakeTextHandler fakeText;
     private FakeDocumentHandler fakeDocuments;
     private FakeVoiceHandler fakeVoice;
-    private FakeUserService users;
+    private FakeUserRepository users;
 
     private Router router;
 
@@ -49,7 +49,7 @@ class RouterTest {
         fakeText = new FakeTextHandler();
         fakeDocuments = new FakeDocumentHandler();
         fakeVoice = new FakeVoiceHandler();
-        users = new FakeUserService();
+        users = new FakeUserRepository();
 
         router = new Router(sender, sessions, fakeCommands, fakeCallbacks, fakeFlow,
                 fakeText, fakeDocuments, fakeVoice, Platform.TELEGRAM, users);
@@ -78,7 +78,7 @@ class RouterTest {
     void messageRegistersUser() {
         router.handleMessage(new UserMessage(chatId, 777L, "/start").withUserName("Илья"));
 
-        Assertions.assertEquals(1, users.touchCalls);
+        Assertions.assertEquals(1, users.createOrUpdateCalls);
     }
 
     /** Callback-запрос подтверждается и уходит в {@link CallbackHandler}. */

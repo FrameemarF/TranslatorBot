@@ -7,8 +7,8 @@ import java.util.Optional;
  * Хранилище истории переводов пользователей.
  * <p>
  * Ошибки базы данных не выбрасываются наружу: методы возвращают
- * {@link Optional#empty()} или {@code false}, чтобы обработчики могли показать
- * пользователю понятное сообщение и не прерывать работу бота.
+ * пустой список, {@link Optional#empty()} или {@code false}, чтобы
+ * обработчики могли показать пользователю понятное сообщение.
  */
 public interface HistoryService {
 
@@ -40,36 +40,10 @@ public interface HistoryService {
      * @param limit     размер страницы
      * @param offset    сколько записей пропустить
      * @param maxId     верхняя граница снимка
-     * @return записи страницы или {@link Optional#empty()} при ошибке
+     * @return записи страницы или пустой список при ошибке
      */
-    Optional<List<TranslationRecord>> recent(Platform platform, long accountId,
-                                             int limit, int offset, long maxId);
-
-    /**
-     * Возвращает страницу переводов без ограничения снимка.
-     *
-     * @param platform  платформа пользователя
-     * @param accountId идентификатор аккаунта
-     * @param limit     размер страницы
-     * @param offset    сколько записей пропустить
-     * @return записи страницы или {@link Optional#empty()} при ошибке
-     */
-    default Optional<List<TranslationRecord>> recent(Platform platform, long accountId,
-                                                     int limit, int offset) {
-        return recent(platform, accountId, limit, offset, Long.MAX_VALUE);
-    }
-
-    /**
-     * Возвращает последние переводы пользователя.
-     *
-     * @param platform  платформа пользователя
-     * @param accountId идентификатор аккаунта
-     * @param limit     максимальное количество записей
-     * @return записи или {@link Optional#empty()} при ошибке
-     */
-    default Optional<List<TranslationRecord>> recent(Platform platform, long accountId, int limit) {
-        return recent(platform, accountId, limit, 0);
-    }
+    List<TranslationRecord> recent(Platform platform, long accountId,
+                                   int limit, int offset, long maxId);
 
     /**
      * Удаляет всю историю пользователя.

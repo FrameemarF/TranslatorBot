@@ -14,7 +14,7 @@ import org.translatorBot.Service.Translation.TranslationException;
 import org.translatorBot.Service.Translation.TranslationService;
 import org.translatorBot.Session.Session;
 import org.translatorBot.Ui;
-import org.translatorBot.User.FakeUserService;
+import org.translatorBot.User.FakeUserRepository;
 import org.translatorBot.User.ResponseMode;
 import org.translatorBot.User.UserProfile;
 
@@ -40,7 +40,7 @@ class TextHandlerTest {
         translator = new FakeTranslator();
         history = new FakeHistoryService();
         ui = new Ui();
-        FakeUserService users = new FakeUserService();
+        FakeUserRepository users = new FakeUserRepository();
         users.profile = new UserProfile("Илья", Instant.now(), Language.EN,
                 ResponseMode.TEXT, ZoneOffset.UTC);
         SpeechSynthesisService tts = (text, language) -> List.of();

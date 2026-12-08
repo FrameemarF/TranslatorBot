@@ -5,7 +5,7 @@ import org.translatorBot.Language;
 import org.translatorBot.Service.Speech.SpeechSynthesisService;
 import org.translatorBot.User.ResponseMode;
 import org.translatorBot.User.UserProfile;
-import org.translatorBot.User.UserService;
+import org.translatorBot.User.UserRepository;
 
 import java.util.List;
 
@@ -16,7 +16,7 @@ import java.util.List;
  */
 public class VoiceReplyPreparer {
     private final SpeechSynthesisService tts;
-    private final UserService users;
+    private final UserRepository users;
     private final Platform platform;
 
     /**
@@ -24,7 +24,7 @@ public class VoiceReplyPreparer {
      * @param users    профили пользователей
      * @param platform платформа пользователя
      */
-    public VoiceReplyPreparer(SpeechSynthesisService tts, UserService users,
+    public VoiceReplyPreparer(SpeechSynthesisService tts, UserRepository users,
                               Platform platform) {
         this.tts = tts;
         this.users = users;

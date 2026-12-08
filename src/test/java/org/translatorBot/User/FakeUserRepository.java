@@ -7,14 +7,14 @@ import java.time.Instant;
 import java.util.Optional;
 
 /**
- * Тестовая заглушка {@link UserService}: хранит профиль в памяти и
- * позволяет имитировать недоступность базы данных.
+ * Тестовая заглушка {@link UserRepository}: хранит профиль в памяти
+ * и позволяет имитировать недоступность базы данных.
  */
-public class FakeUserService implements UserService {
+public class FakeUserRepository implements UserRepository {
     /** Профиль, который возвращает {@link #profile}. */
     public UserProfile profile;
-    /** Количество вызовов {@link #touch}. */
-    public int touchCalls;
+    /** Количество вызовов {@link #createOrUpdate}. */
+    public int createOrUpdateCalls;
     /** Последний сохранённый язык-цель. */
     public Language savedTarget;
     /** Последний сохранённый режим ответа. */
@@ -24,8 +24,8 @@ public class FakeUserService implements UserService {
 
     /** {@inheritDoc} */
     @Override
-    public void touch(Platform platform, long accountId, String userName, Instant now) {
-        touchCalls++;
+    public void createOrUpdate(Platform platform, long accountId, String userName, Instant now) {
+        createOrUpdateCalls++;
     }
 
     /** {@inheritDoc} */
