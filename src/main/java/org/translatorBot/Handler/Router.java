@@ -9,7 +9,7 @@ import org.translatorBot.Model.UserMessage;
 import org.translatorBot.Platforms.MessageSender;
 import org.translatorBot.Session.Session;
 import org.translatorBot.Session.SessionStore;
-import org.translatorBot.User.UserService;
+import org.translatorBot.User.UserRepository;
 
 import java.time.Instant;
 
@@ -43,7 +43,7 @@ public class Router {
     /** Платформа пользователя. */
     private final Platform platform;
     /** Профили пользователей (регистрация при первом обращении). */
-    private final UserService users;
+    private final UserRepository users;
 
     /**
      * @param sender    отправитель сообщений платформы
@@ -60,7 +60,7 @@ public class Router {
     public Router(MessageSender sender, SessionStore sessions, CommandHandler commands,
                   CallbackHandler callbacks, DialogFlow flow, TextHandler text,
                   DocumentHandler documents, VoiceHandler voice,
-                  Platform platform, UserService users) {
+                  Platform platform, UserRepository users) {
         this.sender = sender;
         this.sessions = sessions;
         this.commands = commands;
@@ -90,7 +90,7 @@ public class Router {
      * @param msg универсальное сообщение
      */
     public void handleMessage(UserMessage msg) {
-        users.touch(platform, msg.accountId(), msg.userName(), Instant.now());
+        users.createOrUpdate(platform, msg.accountId(), msg.userName(), Instant.now());
         Session session = sessions.get(msg.accountId());
 
         if (msg.type() == MessageType.TEXT && msg.text().trim().startsWith("/")) {

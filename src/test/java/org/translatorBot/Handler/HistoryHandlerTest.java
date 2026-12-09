@@ -10,7 +10,7 @@ import org.translatorBot.Language;
 import org.translatorBot.Model.AppKeyboard;
 import org.translatorBot.Model.MessageType;
 import org.translatorBot.Ui;
-import org.translatorBot.User.FakeUserService;
+import org.translatorBot.User.FakeUserRepository;
 import org.translatorBot.User.ResponseMode;
 import org.translatorBot.User.UserProfile;
 
@@ -33,7 +33,7 @@ class HistoryHandlerTest {
     /** Заглушка хранилища истории. */
     private FakeHistoryService history;
     /** Заглушка профилей пользователей. */
-    private FakeUserService users;
+    private FakeUserRepository users;
     /** Источник текстов интерфейса. */
     private Ui ui;
     /** Проверяемый обработчик. */
@@ -43,7 +43,7 @@ class HistoryHandlerTest {
     void setUp() {
         history = new FakeHistoryService();
         history.newestId = 42;
-        users = new FakeUserService();
+        users = new FakeUserRepository();
         users.profile = new UserProfile("Илья", Instant.now(), Language.EN,
                 ResponseMode.TEXT, java.time.ZoneOffset.UTC);
         ui = new Ui();

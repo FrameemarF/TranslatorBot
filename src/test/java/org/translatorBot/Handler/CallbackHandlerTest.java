@@ -11,7 +11,7 @@ import org.translatorBot.Session.InMemorySessionStore;
 import org.translatorBot.Session.Session;
 import org.translatorBot.Session.SessionStore;
 import org.translatorBot.Ui;
-import org.translatorBot.User.FakeUserService;
+import org.translatorBot.User.FakeUserRepository;
 import org.translatorBot.User.ResponseMode;
 
 /**
@@ -29,7 +29,7 @@ class CallbackHandlerTest {
     private FakeProfileHandler profile;
     private FakeSettingsHandler settings;
     private FakeStatsHandler stats;
-    private FakeUserService users;
+    private FakeUserRepository users;
     private CallbackHandler handler;
 
     @BeforeEach
@@ -42,7 +42,7 @@ class CallbackHandlerTest {
         profile = new FakeProfileHandler();
         settings = new FakeSettingsHandler();
         stats = new FakeStatsHandler();
-        users = new FakeUserService();
+        users = new FakeUserRepository();
         HistoryHandler historyHandler = new HistoryHandler(
                 history, users, ui, Platform.TELEGRAM);
         handler = new CallbackHandler(sessions, flow, historyHandler,

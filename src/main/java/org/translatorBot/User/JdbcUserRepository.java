@@ -21,7 +21,7 @@ import java.util.Optional;
  * При первом обращении создаётся запись с датой регистрации и режимом
  * «только текст». Настройки обновляются отдельными запросами.
  */
-public class JdbcUserService implements UserService {
+public class JdbcUserRepository implements UserRepository {
     /** Часовой пояс по умолчанию. */
     private static final ZoneId UTC = ZoneId.of("UTC");
 
@@ -35,22 +35,25 @@ public class JdbcUserService implements UserService {
     /**
      * @param database доступ к базе данных
      */
-    public JdbcUserService(JdbcDatabase database) {
+    public JdbcUserRepository(JdbcDatabase database) {
         this.database = database;
     }
 
     /** {@inheritDoc} */
     @Override
-    public void touch(Platform platform, long accountId, String userName, Instant now) {
+    public void createOrUpdate(Platform platform, long accountId, String userName, Instant now) {
+        Connection connection = null;
         try {
-            database.migrate();
-            if (!exists(platform, accountId)) {
-                insert(platform, accountId, userName, now);
+            connection = database.open();
+            if (!exists(connection, platform, accountId)) {
+                insert(connection, platform, accountId, userName, now);
             } else if (userName != null && !userName.isBlank()) {
-                updateName(platform, accountId, userName);
+                updateName(connection, platform, accountId, userName);
             }
         } catch (SQLException e) {
             log.error("Failed to register user {}:{}", platform, accountId, e);
+        } finally {
+            database.release(connection);
         }
     }
 
@@ -59,10 +62,10 @@ public class JdbcUserService implements UserService {
     public Optional<UserProfile> profile(Platform platform, long accountId) {
         String sql = "SELECT user_name, registered_at, target_lang, response_mode, time_zone "
                 + "FROM users WHERE platform = ? AND account_id = ?";
+        Connection connection = null;
         try {
-            database.migrate();
-            try (Connection connection = database.open();
-                 PreparedStatement statement = connection.prepareStatement(sql)) {
+            connection = database.open();
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
                 statement.setString(1, platform.name());
                 statement.setLong(2, accountId);
                 try (ResultSet result = statement.executeQuery()) {
@@ -72,6 +75,8 @@ public class JdbcUserService implements UserService {
         } catch (SQLException e) {
             log.error("Failed to load profile {}:{}", platform, accountId, e);
             return Optional.empty();
+        } finally {
+            database.release(connection);
         }
     }
 
@@ -99,13 +104,13 @@ public class JdbcUserService implements UserService {
      * @return {@code true}, если настройка сохранена
      */
     private boolean update(String sql, String value, Platform platform, long accountId) {
+        Connection connection = null;
         try {
-            database.migrate();
-            if (!exists(platform, accountId)) {
-                insert(platform, accountId, null, Instant.now());
+            connection = database.open();
+            if (!exists(connection, platform, accountId)) {
+                insert(connection, platform, accountId, null, Instant.now());
             }
-            try (Connection connection = database.open();
-                 PreparedStatement statement = connection.prepareStatement(sql)) {
+            try (PreparedStatement statement = connection.prepareStatement(sql)) {
                 statement.setString(1, value);
                 statement.setString(2, platform.name());
                 statement.setLong(3, accountId);
@@ -115,21 +120,24 @@ public class JdbcUserService implements UserService {
         } catch (SQLException e) {
             log.error("Failed to save settings for {}:{}", platform, accountId, e);
             return false;
+        } finally {
+            database.release(connection);
         }
     }
 
     /**
      * Проверяет, существует ли профиль.
      *
-     * @param platform  платформа
-     * @param accountId идентификатор аккаунта
+     * @param connection соединение из пула
+     * @param platform   платформа
+     * @param accountId  идентификатор аккаунта
      * @return {@code true}, если профиль уже создан
      * @throws SQLException при ошибке запроса
      */
-    private boolean exists(Platform platform, long accountId) throws SQLException {
-        try (Connection connection = database.open();
-             PreparedStatement statement = connection.prepareStatement(
-                     "SELECT 1 FROM users WHERE platform = ? AND account_id = ?")) {
+    private boolean exists(Connection connection, Platform platform, long accountId)
+            throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "SELECT 1 FROM users WHERE platform = ? AND account_id = ?")) {
             statement.setString(1, platform.name());
             statement.setLong(2, accountId);
             try (ResultSet result = statement.executeQuery()) {
@@ -141,18 +149,18 @@ public class JdbcUserService implements UserService {
     /**
      * Создаёт профиль с настройками по умолчанию.
      *
-     * @param platform  платформа
-     * @param accountId идентификатор аккаунта
-     * @param userName  имя пользователя или {@code null}
-     * @param now       дата регистрации
+     * @param connection соединение из пула
+     * @param platform   платформа
+     * @param accountId  идентификатор аккаунта
+     * @param userName   имя пользователя или {@code null}
+     * @param now        дата регистрации
      * @throws SQLException при ошибке вставки
      */
-    private void insert(Platform platform, long accountId, String userName, Instant now)
-            throws SQLException {
-        try (Connection connection = database.open();
-             PreparedStatement statement = connection.prepareStatement(
-                     "INSERT INTO users (platform, account_id, user_name, registered_at, "
-                             + "response_mode) VALUES (?, ?, ?, ?, ?)")) {
+    private void insert(Connection connection, Platform platform, long accountId,
+                        String userName, Instant now) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO users (platform, account_id, user_name, registered_at, "
+                        + "response_mode) VALUES (?, ?, ?, ?, ?)")) {
             statement.setString(1, platform.name());
             statement.setLong(2, accountId);
             statement.setString(3, userName);
@@ -165,15 +173,16 @@ public class JdbcUserService implements UserService {
     /**
      * Обновляет имя пользователя.
      *
-     * @param platform  платформа
-     * @param accountId идентификатор аккаунта
-     * @param userName  новое имя
+     * @param connection соединение из пула
+     * @param platform   платформа
+     * @param accountId  идентификатор аккаунта
+     * @param userName   новое имя
      * @throws SQLException при ошибке обновления
      */
-    private void updateName(Platform platform, long accountId, String userName) throws SQLException {
-        try (Connection connection = database.open();
-             PreparedStatement statement = connection.prepareStatement(
-                     "UPDATE users SET user_name = ? WHERE platform = ? AND account_id = ?")) {
+    private void updateName(Connection connection, Platform platform,
+                            long accountId, String userName) throws SQLException {
+        try (PreparedStatement statement = connection.prepareStatement(
+                "UPDATE users SET user_name = ? WHERE platform = ? AND account_id = ?")) {
             statement.setString(1, userName);
             statement.setString(2, platform.name());
             statement.setLong(3, accountId);

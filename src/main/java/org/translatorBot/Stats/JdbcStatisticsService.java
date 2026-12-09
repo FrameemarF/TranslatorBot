@@ -66,26 +66,27 @@ public class JdbcStatisticsService implements StatisticsService {
         String where = platform == null
                 ? ""
                 : " WHERE platform = ? AND account_id = ?";
+        Connection connection = null;
         try {
-            database.migrate();
-            try (Connection connection = database.open()) {
-                long total = count(connection, where, platform, accountId);
-                Map<MessageType, Long> byType = countsByType(connection, where, platform, accountId);
-                List<LanguagePair> pairs = topPairs(connection, where, platform, accountId);
-                long lastWeek = countRecent(connection, where, platform, accountId);
-                double average = averageLength(connection, where, platform, accountId);
-                return Optional.of(new TranslationStatistics(
-                        total,
-                        byType.getOrDefault(MessageType.TEXT, 0L),
-                        byType.getOrDefault(MessageType.DOCUMENT, 0L),
-                        byType.getOrDefault(MessageType.VOICE, 0L),
-                        pairs,
-                        lastWeek,
-                        average));
-            }
+            connection = database.open();
+            long total = count(connection, where, platform, accountId);
+            Map<MessageType, Long> byType = countsByType(connection, where, platform, accountId);
+            List<LanguagePair> pairs = topPairs(connection, where, platform, accountId);
+            long lastWeek = countRecent(connection, where, platform, accountId);
+            double average = averageLength(connection, where, platform, accountId);
+            return Optional.of(new TranslationStatistics(
+                    total,
+                    byType.getOrDefault(MessageType.TEXT, 0L),
+                    byType.getOrDefault(MessageType.DOCUMENT, 0L),
+                    byType.getOrDefault(MessageType.VOICE, 0L),
+                    pairs,
+                    lastWeek,
+                    average));
         } catch (SQLException e) {
             log.error("Failed to load statistics", e);
             return Optional.empty();
+        } finally {
+            database.release(connection);
         }
     }
 

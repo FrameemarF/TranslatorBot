@@ -9,7 +9,7 @@ import org.translatorBot.Session.SessionStore;
 import org.translatorBot.Ui;
 import org.translatorBot.User.ResponseMode;
 import org.translatorBot.User.UserProfile;
-import org.translatorBot.User.UserService;
+import org.translatorBot.User.UserRepository;
 
 import java.util.Optional;
 
@@ -25,7 +25,7 @@ public class CallbackHandler {
     private final ProfileHandler profile;
     private final SettingsHandler settings;
     private final StatsHandler stats;
-    private final UserService users;
+    private final UserRepository users;
     private final Platform platform;
     private final Ui ui;
     private final LanguageCatalog languages = new LanguageCatalog();
@@ -43,7 +43,7 @@ public class CallbackHandler {
      */
     public CallbackHandler(SessionStore sessions, DialogFlow flow, HistoryHandler history,
                            ProfileHandler profile, SettingsHandler settings, StatsHandler stats,
-                           UserService users, Platform platform, Ui ui) {
+                           UserRepository users, Platform platform, Ui ui) {
         this.sessions = sessions;
         this.flow = flow;
         this.history = history;

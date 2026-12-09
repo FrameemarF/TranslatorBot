@@ -37,9 +37,10 @@ import org.translatorBot.Session.InMemorySessionStore;
 import org.translatorBot.Session.SessionStore;
 import org.translatorBot.Stats.JdbcStatisticsService;
 import org.translatorBot.Stats.StatisticsService;
-import org.translatorBot.User.JdbcUserService;
-import org.translatorBot.User.UserService;
+import org.translatorBot.User.JdbcUserRepository;
+import org.translatorBot.User.UserRepository;
 
+import java.sql.SQLException;
 import java.util.concurrent.CountDownLatch;
 
 /**
@@ -53,10 +54,12 @@ public class BotApplication {
     /** Логгер приложения. */
     private final Logger log = LoggerFactory.getLogger(getClass());
 
+    /** Пул соединений с базой данных. */
+    private JdbcDatabase database;
     /** Общая история переводов. */
     private HistoryService history;
     /** Общие профили пользователей. */
-    private UserService users;
+    private UserRepository users;
     /** Общая статистика. */
     private StatisticsService statistics;
     /** Общий сервис перевода. */
@@ -116,6 +119,7 @@ public class BotApplication {
         } finally {
             discord.stop();
             telegram.stop();
+            database.close();
         }
 
         log.info("TranslateBot stopped");
@@ -127,9 +131,14 @@ public class BotApplication {
      * @param config корневая конфигурация
      */
     private void initServices(BotConfig config) {
-        JdbcDatabase database = new JdbcDatabase(config.database());
+        database = new JdbcDatabase(config.database());
+        try {
+            database.migrate();
+        } catch (SQLException e) {
+            throw new IllegalStateException("Failed to migrate database", e);
+        }
         history = new JdbcHistoryService(database);
-        users = new JdbcUserService(database);
+        users = new JdbcUserRepository(database);
         statistics = new JdbcStatisticsService(database);
         translator = new LibreTranslateService(config.translation().url());
         speech = buildSpeech(config.speech());

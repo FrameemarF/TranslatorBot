@@ -5,7 +5,7 @@ import org.translatorBot.Stats.StatisticsService;
 import org.translatorBot.Stats.TranslationStatistics;
 import org.translatorBot.Ui;
 import org.translatorBot.User.UserProfile;
-import org.translatorBot.User.UserService;
+import org.translatorBot.User.UserRepository;
 
 import java.util.Optional;
 
@@ -13,7 +13,7 @@ import java.util.Optional;
  * Показывает профиль пользователя и его личную статистику.
  */
 public class ProfileHandler {
-    private final UserService users;
+    private final UserRepository users;
     private final StatisticsService statistics;
     private final Ui ui;
     private final Platform platform;
@@ -24,7 +24,7 @@ public class ProfileHandler {
      * @param ui         тексты интерфейса
      * @param platform   платформа пользователя
      */
-    public ProfileHandler(UserService users, StatisticsService statistics,
+    public ProfileHandler(UserRepository users, StatisticsService statistics,
                           Ui ui, Platform platform) {
         this.users = users;
         this.statistics = statistics;

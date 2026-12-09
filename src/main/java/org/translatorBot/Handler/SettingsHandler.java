@@ -5,7 +5,7 @@ import org.translatorBot.Language;
 import org.translatorBot.Ui;
 import org.translatorBot.User.ResponseMode;
 import org.translatorBot.User.UserProfile;
-import org.translatorBot.User.UserService;
+import org.translatorBot.User.UserRepository;
 
 import java.util.Optional;
 
@@ -13,7 +13,7 @@ import java.util.Optional;
  * Экран настроек: язык-цель и режим ответа по умолчанию.
  */
 public class SettingsHandler {
-    private final UserService users;
+    private final UserRepository users;
     private final Ui ui;
     private final Platform platform;
 
@@ -22,7 +22,7 @@ public class SettingsHandler {
      * @param ui       тексты интерфейса
      * @param platform платформа пользователя
      */
-    public SettingsHandler(UserService users, Ui ui, Platform platform) {
+    public SettingsHandler(UserRepository users, Ui ui, Platform platform) {
         this.users = users;
         this.ui = ui;
         this.platform = platform;

@@ -7,23 +7,23 @@ import java.time.Instant;
 import java.util.Optional;
 
 /**
- * Профили пользователей и их настройки по умолчанию.
+ * Хранилище профилей пользователей и их настроек по умолчанию.
  * <p>
  * Как и история, профиль принадлежит паре «платформа + аккаунт». Ошибки базы
  * данных возвращаются как {@link Optional#empty()} или {@code false}.
  */
-public interface UserService {
+public interface UserRepository {
 
     /**
-     * Запоминает пользователя и обновляет его имя. Дата регистрации
-     * сохраняется только при первом обращении.
+     * Создаёт профиль при первом обращении или обновляет имя пользователя.
+     * Дата регистрации сохраняется только при создании.
      *
      * @param platform  платформа
      * @param accountId идентификатор аккаунта
      * @param userName  имя пользователя или {@code null}
      * @param now       текущий момент
      */
-    void touch(Platform platform, long accountId, String userName, Instant now);
+    void createOrUpdate(Platform platform, long accountId, String userName, Instant now);
 
     /**
      * Возвращает профиль пользователя.

@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Тестовая заглушка {@link HistoryService}: запоминает вызовы, хранит записи
- * в памяти и позволяет имитировать недоступность базы данных.
+ * Тестовая заглушка {@link HistoryService}: хранит записи в памяти
+ * и позволяет имитировать недоступность базы данных.
  */
 public class FakeHistoryService implements HistoryService {
     /** Количество вызовов {@link #save}. */
@@ -15,8 +15,6 @@ public class FakeHistoryService implements HistoryService {
     public int recentCalls;
     /** Количество вызовов {@link #clear}. */
     public int clearCalls;
-    /** Платформа, переданная в последний вызов. */
-    public Platform lastPlatform;
     /** Идентификатор аккаунта, переданный в последний вызов. */
     public long lastAccountId;
     /** Лимит, переданный в последний вызов {@link #recent}. */
@@ -39,7 +37,6 @@ public class FakeHistoryService implements HistoryService {
     @Override
     public boolean save(Platform platform, long accountId, TranslationRecord record) {
         saveCalls++;
-        lastPlatform = platform;
         lastAccountId = accountId;
         if (fail) {
             return false;
@@ -52,37 +49,34 @@ public class FakeHistoryService implements HistoryService {
     /** {@inheritDoc} */
     @Override
     public Optional<Long> latestId(Platform platform, long accountId) {
-        lastPlatform = platform;
         lastAccountId = accountId;
         return fail ? Optional.empty() : Optional.of(newestId);
     }
 
     /** {@inheritDoc} */
     @Override
-    public Optional<List<TranslationRecord>> recent(Platform platform, long accountId,
-                                                    int limit, int offset, long maxId) {
+    public List<TranslationRecord> recent(Platform platform, long accountId,
+                                          int limit, int offset, long maxId) {
         recentCalls++;
-        lastPlatform = platform;
         lastAccountId = accountId;
         lastLimit = limit;
         lastOffset = offset;
         lastMaxId = maxId;
         if (fail) {
-            return Optional.empty();
+            return List.of();
         }
         int from = Math.max(0, offset);
         if (from >= records.size()) {
-            return Optional.of(new ArrayList<>());
+            return List.of();
         }
         int to = Math.min(from + limit, records.size());
-        return Optional.of(new ArrayList<>(records.subList(from, to)));
+        return new ArrayList<>(records.subList(from, to));
     }
 
     /** {@inheritDoc} */
     @Override
     public boolean clear(Platform platform, long accountId) {
         clearCalls++;
-        lastPlatform = platform;
         lastAccountId = accountId;
         if (fail) {
             return false;

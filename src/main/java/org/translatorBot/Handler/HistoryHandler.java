@@ -6,7 +6,7 @@ import org.translatorBot.History.HistoryService;
 import org.translatorBot.History.Platform;
 import org.translatorBot.History.TranslationRecord;
 import org.translatorBot.Ui;
-import org.translatorBot.User.UserService;
+import org.translatorBot.User.UserRepository;
 
 import java.time.ZoneId;
 import java.time.ZoneOffset;
@@ -25,7 +25,7 @@ public class HistoryHandler {
 
     private final Logger log = LoggerFactory.getLogger(getClass());
     private final HistoryService history;
-    private final UserService users;
+    private final UserRepository users;
     private final Ui ui;
     private final Platform platform;
 
@@ -35,7 +35,7 @@ public class HistoryHandler {
      * @param ui       тексты интерфейса
      * @param platform платформа пользователя
      */
-    public HistoryHandler(HistoryService history, UserService users,
+    public HistoryHandler(HistoryService history, UserRepository users,
                           Ui ui, Platform platform) {
         this.history = history;
         this.users = users;
@@ -75,14 +75,9 @@ public class HistoryHandler {
      */
     public Reply showPage(long chatId, long accountId, int page, long anchorId) {
         int safePage = Math.max(page, 0);
-        Optional<List<TranslationRecord>> loaded = history.recent(
+        List<TranslationRecord> records = history.recent(
                 platform, accountId, HISTORY_LIMIT + 1,
                 safePage * HISTORY_LIMIT, anchorId);
-        if (loaded.isEmpty()) {
-            log.error("Failed to load history for {}:{}", platform, accountId);
-            return new Reply(chatId, ui.historyUnavailable);
-        }
-        List<TranslationRecord> records = loaded.get();
         boolean hasOlder = records.size() > HISTORY_LIMIT;
         if (hasOlder) {
             records = records.subList(0, HISTORY_LIMIT);
