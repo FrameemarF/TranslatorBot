@@ -10,6 +10,7 @@ import org.translatorBot.Handler.CommandHandler;
 import org.translatorBot.Handler.DialogFlow;
 import org.translatorBot.Handler.DocumentHandler;
 import org.translatorBot.Handler.HistoryHandler;
+import org.translatorBot.Handler.PhotoHandler;
 import org.translatorBot.Handler.ProfileHandler;
 import org.translatorBot.Handler.Router;
 import org.translatorBot.Handler.SettingsHandler;
@@ -25,6 +26,8 @@ import org.translatorBot.Platforms.Discord.DiscordMapper;
 import org.translatorBot.Platforms.MessageSender;
 import org.translatorBot.Platforms.Telegram.TelegramBot;
 import org.translatorBot.Platforms.Telegram.TelegramMapper;
+import org.translatorBot.Service.Ocr.OcrService;
+import org.translatorBot.Service.Ocr.TesseractOcrService;
 import org.translatorBot.Service.Speech.EdgeTtsService;
 import org.translatorBot.Service.Speech.FallbackSpeechService;
 import org.translatorBot.Service.Speech.GroqSpeechService;
@@ -66,6 +69,8 @@ public class BotApplication {
     private TranslationService translator;
     /** Общий сервис распознавания речи. */
     private SpeechRecognitionService speech;
+    /** Общий сервис распознавания текста на изображениях. */
+    private OcrService ocr;
     /** Общий сервис синтеза речи. */
     private SpeechSynthesisService tts;
     /** Общие тексты интерфейса. */
@@ -108,8 +113,8 @@ public class BotApplication {
             telegram.start();
             discord.start();
 
-            log.info("TranslateBot started (LibreTranslate URL: {})",
-                    config.translation().url());
+            log.info("TranslateBot started (LibreTranslate URL: {}, OCR URL: {})",
+                    config.translation().url(), config.ocr().url());
             shutdownLatch.await();
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -142,6 +147,7 @@ public class BotApplication {
         statistics = new JdbcStatisticsService(database);
         translator = new LibreTranslateService(config.translation().url());
         speech = buildSpeech(config.speech());
+        ocr = new TesseractOcrService(config.ocr().url());
         tts = new EdgeTtsService(config.tts().url());
         ui = new Ui();
     }
@@ -172,6 +178,7 @@ public class BotApplication {
                 new TextHandler(translator, ui, history, platform, voiceReply),
                 new DocumentHandler(sender, translator, ui, history, platform, voiceReply),
                 new VoiceHandler(sender, speech, translator, ui, history, platform, voiceReply),
+                new PhotoHandler(sender, ocr, translator, ui, history, platform, voiceReply),
                 platform, users);
     }
 

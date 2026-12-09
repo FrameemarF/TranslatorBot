@@ -19,6 +19,11 @@ class LanguageTest {
         Assertions.assertEquals("de", Language.DE.code);
         Assertions.assertEquals("fr", Language.FR.code);
         Assertions.assertEquals("es", Language.ES.code);
+        Assertions.assertEquals("rus", Language.RU.ocrCode);
+        Assertions.assertEquals("eng", Language.EN.ocrCode);
+        Assertions.assertEquals("deu", Language.DE.ocrCode);
+        Assertions.assertEquals("fra", Language.FR.ocrCode);
+        Assertions.assertEquals("spa", Language.ES.ocrCode);
     }
 
     /** У каждого языка непустые название и флаг. */

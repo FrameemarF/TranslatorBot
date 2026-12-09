@@ -40,6 +40,8 @@ public class Router {
     private final DocumentHandler documents;
     /** Обработчик голосовых. */
     private final VoiceHandler voice;
+    /** Обработчик изображений. */
+    private final PhotoHandler photos;
     /** Платформа пользователя. */
     private final Platform platform;
     /** Профили пользователей (регистрация при первом обращении). */
@@ -54,12 +56,13 @@ public class Router {
      * @param text      обработчик текста
      * @param documents обработчик файлов
      * @param voice     обработчик голосовых
+     * @param photos    обработчик изображений
      * @param platform  платформа пользователя
      * @param users     профили пользователей
      */
     public Router(MessageSender sender, SessionStore sessions, CommandHandler commands,
                   CallbackHandler callbacks, DialogFlow flow, TextHandler text,
-                  DocumentHandler documents, VoiceHandler voice,
+                  DocumentHandler documents, VoiceHandler voice, PhotoHandler photos,
                   Platform platform, UserRepository users) {
         this.sender = sender;
         this.sessions = sessions;
@@ -69,6 +72,7 @@ public class Router {
         this.text = text;
         this.documents = documents;
         this.voice = voice;
+        this.photos = photos;
         this.platform = platform;
         this.users = users;
     }
@@ -118,6 +122,7 @@ public class Router {
             case TEXT -> text.handle(msg, s);
             case DOCUMENT -> documents.handle(msg, s);
             case VOICE -> voice.handle(msg, s);
+            case PHOTO -> photos.handle(msg, s);
             default -> {
                 log.debug("No material handler for {}", msg.type());
                 yield flow.showUnsupportedMaterial(msg.chatId());

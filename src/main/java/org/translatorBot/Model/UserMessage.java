@@ -5,11 +5,11 @@ package org.translatorBot.Model;
  *
  * @param chatId        идентификатор чата (куда отправлять ответ)
  * @param accountId     идентификатор аккаунта пользователя (сессия и история)
- * @param type          тип сообщения (текст, документ, голос)
+ * @param type          тип сообщения (текст, документ, голос или фото)
  * @param text          текст сообщения (используется, если type = TEXT)
- * @param fileId        идентификатор файла или ссылка (для DOCUMENT и VOICE)
- * @param fileName      имя файла (используется, если type = DOCUMENT)
- * @param fileSize      размер файла в байтах (используется, если type = DOCUMENT)
+ * @param fileId        идентификатор файла или ссылка (для DOCUMENT, VOICE и PHOTO)
+ * @param fileName      имя файла (для DOCUMENT и PHOTO)
+ * @param fileSize      размер файла в байтах (для DOCUMENT и PHOTO)
  * @param voiceDuration длительность голосового в секундах (используется, если type = VOICE)
  * @param userName      имя пользователя на платформе или {@code null}
  */
