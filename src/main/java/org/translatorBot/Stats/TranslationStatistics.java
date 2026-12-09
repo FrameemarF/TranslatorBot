@@ -9,6 +9,7 @@ import java.util.List;
  * @param text          переводов текста
  * @param document      переводов файлов
  * @param voice         переводов голосовых
+ * @param photo         переводов фото
  * @param topPairs      до трёх самых частых пар языков
  * @param lastWeek      переводов за последние 7 дней
  * @param averageLength средняя длина исходного текста в символах
@@ -18,6 +19,7 @@ public record TranslationStatistics(
         long text,
         long document,
         long voice,
+        long photo,
         List<LanguagePair> topPairs,
         long lastWeek,
         double averageLength

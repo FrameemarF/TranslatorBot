@@ -40,15 +40,15 @@ public class Ui {
     /** Приветственное сообщение. */
     public final String start =
             "👋 Привет! Это бот TranslateBot.\n" +
-                    "Я помогу перевести текст, файл .txt или голосовое сообщение\n" +
-                    "между разными языками.\n" +
+                    "Я помогу перевести текст, файл .txt, голосовое сообщение\n" +
+                    "или фото с текстом между разными языками.\n" +
                     "Выбери действие:";
 
     /** Справка по командам. */
     public final String help =
             "ℹ️ Список команд:\n" +
                     "/start          — начало работы с ботом и вывод главного меню\n" +
-                    "/translate      — начать перевод\n" +
+                    "/translate      — начать перевод текста, файла, голоса или фото\n" +
                     "/profile        — профиль и личная статистика\n" +
                     "/settings       — язык-цель и режим ответа по умолчанию\n" +
                     "/stats          — общая статистика использования\n" +
@@ -93,7 +93,7 @@ public class Ui {
     public final String noTarget = "Не задан";
 
     /** Запрос на отправку материала. */
-    public final String askText = "✏️ Отправь текст, файл .txt или голосовое сообщение для перевода.\n\n" +
+    public final String askText = "✏️ Отправь текст, файл .txt, голосовое сообщение или фото с текстом для перевода.\n\n" +
             "⚠️ Важно: Отправляй текст не более 4000 символов за раз. " +
             "Если текст длиннее, Telegram автоматически разобьёт его на части, " +
             "и бот сможет перевести только первую из них.";
@@ -113,7 +113,7 @@ public class Ui {
     /** Ошибка совпадения языков. */
     public final String sameLanguages      = "⚠\uFE0F Языки совпадают. Выбери другой целевой язык.";
     /** Сообщение о неподдерживаемом материале. */
-    public final String unsupportedMaterial = "⚠\uFE0F Отправь текст, файл .txt или голосовое сообщение.";
+    public final String unsupportedMaterial = "⚠\uFE0F Отправь текст, файл .txt, голосовое сообщение или фото.";
     /** Ошибка формата файла. */
     public final String fileNotTxt = "⚠\uFE0F Поддерживаются только файлы .txt. Отправь файл в этом формате.";
     /** Ошибка размера файла. */
@@ -130,6 +130,14 @@ public class Ui {
     public final String speechUnrecognized = "⚠\uFE0F Не удалось разобрать голосовое сообщение.\nПопробуй отправить текст.";
     /** Ошибка недоступности сервиса распознавания. */
     public final String speechUnavailable  = "⚠\uFE0F Сервис распознавания речи временно недоступен.\nПопробуй позже.";
+    /** Ошибка формата изображения. */
+    public final String imageNotSupported = "⚠\uFE0F Поддерживаются только изображения: JPG, PNG, WEBP, BMP или GIF.";
+    /** Ошибка размера изображения. */
+    public final String imageTooBig = "⚠\uFE0F Изображение слишком большое. Отправь файл поменьше.";
+    /** Ошибка распознавания текста на изображении. */
+    public final String ocrUnrecognized = "⚠\uFE0F Не удалось распознать текст на изображении.\nПопробуй отправить другое фото или напиши текст.";
+    /** Ошибка недоступности сервиса распознавания текста. */
+    public final String ocrUnavailable = "⚠\uFE0F Сервис распознавания текста временно недоступен.\nПопробуй позже.";
     /** Запрос выбора языка-источника. */
     public final String chooseSourceLang = "🌐 Выбери язык, С КОТОРОГО переводить:";
     /** Запрос выбора языка-цели. */
@@ -153,6 +161,16 @@ public class Ui {
      */
     public String recognized(String text) {
         return "🎤 Распознано: " + text;
+    }
+
+    /**
+     * Формирует строку с распознанным текстом изображения.
+     *
+     * @param text распознанный текст
+     * @return строка с распознанным текстом
+     */
+    public String photoRecognized(String text) {
+        return "🖼 Распознано: " + text;
     }
 
     /**
@@ -247,6 +265,7 @@ public class Ui {
                 .append("✏️ Текст: ").append(stats.text()).append('\n')
                 .append("📎 Файл: ").append(stats.document()).append('\n')
                 .append("🎤 Голосовое: ").append(stats.voice()).append('\n')
+                .append("🖼 Фото: ").append(stats.photo()).append('\n')
                 .append("Топ-3 пары языков:\n");
         if (stats.topPairs().isEmpty()) {
             text.append("—\n");
@@ -464,6 +483,7 @@ public class Ui {
             case TEXT -> "✏️";
             case DOCUMENT -> "📎";
             case VOICE -> "🎤";
+            case PHOTO -> "🖼";
         };
     }
 

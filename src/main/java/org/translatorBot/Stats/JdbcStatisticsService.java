@@ -79,6 +79,7 @@ public class JdbcStatisticsService implements StatisticsService {
                     byType.getOrDefault(MessageType.TEXT, 0L),
                     byType.getOrDefault(MessageType.DOCUMENT, 0L),
                     byType.getOrDefault(MessageType.VOICE, 0L),
+                    byType.getOrDefault(MessageType.PHOTO, 0L),
                     pairs,
                     lastWeek,
                     average));

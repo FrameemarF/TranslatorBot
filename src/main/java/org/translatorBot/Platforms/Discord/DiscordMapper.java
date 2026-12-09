@@ -19,7 +19,7 @@ public class DiscordMapper {
     /**
      * Преобразует сообщение Discord в универсальное входящее сообщение.
      * Вложения с ненулевой длительностью считаются голосовыми сообщениями,
-     * остальные вложения — документами.
+     * изображения — фотографиями, остальные вложения — документами.
      *
      * @param message сообщение JDA
      * @return универсальное сообщение или {@link Optional#empty()},
@@ -53,7 +53,7 @@ public class DiscordMapper {
      * @param accountId  идентификатор аккаунта пользователя
      * @param attachment вложение сообщения
      * @param userName   имя автора сообщения
-     * @return сообщение с документом или голосовым материалом
+     * @return сообщение с документом, изображением или голосовым материалом
      */
     private UserMessage fromAttachment(long chatId, long accountId,
                                        net.dv8tion.jda.api.entities.Message.Attachment attachment,
@@ -64,6 +64,10 @@ public class DiscordMapper {
             int seconds = (int) Math.ceil(duration);
             return new UserMessage(chatId, accountId, MessageType.VOICE, null,
                     attachment.getUrl(), attachment.getFileName(), size, seconds, userName);
+        }
+        if (attachment.isImage()) {
+            return new UserMessage(chatId, accountId, MessageType.PHOTO, null,
+                    attachment.getUrl(), attachment.getFileName(), size, null, userName);
         }
         return new UserMessage(chatId, accountId, attachment.getUrl(),
                 attachment.getFileName(), size).withUserName(userName);

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.translatorBot.History.Platform;
 import org.translatorBot.Language;
 import org.translatorBot.Model.AppKeyboard;
+import org.translatorBot.Model.MessageType;
 import org.translatorBot.Model.UserCallback;
 import org.translatorBot.Model.UserMessage;
 import org.translatorBot.Platforms.MessageSender;
@@ -34,6 +35,7 @@ class RouterTest {
     private FakeTextHandler fakeText;
     private FakeDocumentHandler fakeDocuments;
     private FakeVoiceHandler fakeVoice;
+    private FakePhotoHandler fakePhotos;
     private FakeUserRepository users;
 
     private Router router;
@@ -49,10 +51,11 @@ class RouterTest {
         fakeText = new FakeTextHandler();
         fakeDocuments = new FakeDocumentHandler();
         fakeVoice = new FakeVoiceHandler();
+        fakePhotos = new FakePhotoHandler();
         users = new FakeUserRepository();
 
         router = new Router(sender, sessions, fakeCommands, fakeCallbacks, fakeFlow,
-                fakeText, fakeDocuments, fakeVoice, Platform.TELEGRAM, users);
+                fakeText, fakeDocuments, fakeVoice, fakePhotos, Platform.TELEGRAM, users);
     }
 
     /** Сообщение с командой уходит в {@link CommandHandler}. */
@@ -167,6 +170,22 @@ class RouterTest {
 
         Assertions.assertEquals(1, fakeVoice.handleCalls);
         Assertions.assertEquals(0, fakeText.handleCalls);
+    }
+
+    /** Фото в состоянии WAITING_TEXT уходит в {@link PhotoHandler}. */
+    @Test
+    void photoGoesToPhotoHandlerWhenWaiting() {
+        Session session = sessions.get(chatId);
+        session.setState(Session.State.WAITING_TEXT);
+        session.setSource(Language.RU);
+        session.setTarget(Language.EN);
+
+        router.handleMessage(new UserMessage(chatId, chatId, MessageType.PHOTO, null,
+                "photo-1", "photo.jpg", 100L, null, null));
+
+        Assertions.assertEquals(1, fakePhotos.handleCalls);
+        Assertions.assertEquals(0, fakeText.handleCalls);
+        Assertions.assertEquals(0, fakeVoice.handleCalls);
     }
 
     /** Материал без выбранных языков перенаправляется на выбор языка. */
@@ -327,6 +346,21 @@ class RouterTest {
         int handleCalls;
 
         FakeVoiceHandler() {
+            super(null, null, null, null, null, null, null);
+        }
+
+        @Override
+        public Reply handle(UserMessage message, Session session) {
+            handleCalls++;
+            return null;
+        }
+    }
+
+    /** Заглушка {@link PhotoHandler}. */
+    private static class FakePhotoHandler extends PhotoHandler {
+        int handleCalls;
+
+        FakePhotoHandler() {
             super(null, null, null, null, null, null, null);
         }
 

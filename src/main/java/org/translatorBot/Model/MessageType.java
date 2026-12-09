@@ -9,5 +9,7 @@ public enum MessageType {
     /** Документ (файл). */
     DOCUMENT,
     /** Голосовое сообщение. */
-    VOICE
+    VOICE,
+    /** Изображение с текстом. */
+    PHOTO
 }
