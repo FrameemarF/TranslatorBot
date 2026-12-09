@@ -1,0 +1,11 @@
+.git
+.idea
+target
+target-errors.txt
+docker
+*.iml
+README.MD
+
+# Токены не должны попадать в образ: конфигурация передаётся через env.
+src/main/resources/application.properties
+.env
